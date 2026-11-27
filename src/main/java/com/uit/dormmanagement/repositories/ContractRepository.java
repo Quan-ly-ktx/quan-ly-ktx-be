@@ -125,4 +125,28 @@ public interface ContractRepository extends JpaRepository<Contract, UUID> {
           """)
   Page<Contract> findContractsWithFilters(
       @Param("search") String search, @Param("status") ContractStatus status, Pageable pageable);
+
+  @Query(
+      """
+      SELECT c FROM Contract c
+      JOIN FETCH c.tenant t
+      JOIN FETCH c.bed b
+      WHERE c.status = com.uit.dormmanagement.enums.ContractStatus.ACTIVE
+        AND t.residentStatus = com.uit.dormmanagement.enums.ResidentStatus.ACTIVE
+        AND b.room.id = :roomId
+        AND t.id <> :tenantId
+      ORDER BY b.bedCode ASC, t.fullName ASC
+      """)
+  List<Contract> findActiveRoommateContracts(
+      @Param("roomId") UUID roomId, @Param("tenantId") UUID tenantId);
+
+  @Query(
+      """
+      SELECT c FROM Contract c
+      JOIN FETCH c.bed b
+      JOIN FETCH b.room r
+      WHERE c.tenant.id = :tenantId
+        AND c.status = com.uit.dormmanagement.enums.ContractStatus.ACTIVE
+      """)
+  Optional<Contract> findActiveContractWithBedAndRoomByTenantId(@Param("tenantId") UUID tenantId);
 }
