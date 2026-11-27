@@ -18,6 +18,7 @@ import com.uit.dormmanagement.repositories.StaffProfileRepository;
 import com.uit.dormmanagement.repositories.TenantRepository;
 import com.uit.dormmanagement.repositories.VehicleChangeRequestRepository;
 import com.uit.dormmanagement.repositories.VehicleRepository;
+import com.uit.dormmanagement.services.NotificationService;
 import com.uit.dormmanagement.services.VehicleEvidenceStorage;
 import com.uit.dormmanagement.services.VehicleRegistrationValidator;
 import com.uit.dormmanagement.services.VehicleService;
@@ -44,6 +45,7 @@ public class VehicleServiceImpl implements VehicleService {
   private final VehicleChangeRequestRepository vehicleChangeRequestRepository;
   private final VehicleRegistrationValidator vehicleRegistrationValidator;
   private final VehicleEvidenceStorage vehicleEvidenceStorage;
+  private final NotificationService notificationService;
 
   @Override
   @Transactional(readOnly = true)
@@ -208,12 +210,14 @@ public class VehicleServiceImpl implements VehicleService {
       staff = staffProfileRepository.findByUserId(managerUserId).orElse(null);
     }
 
+    String cleanReason = reason != null ? reason.trim() : null;
     vehicle.setStatus(VehicleStatus.REJECTED);
-    vehicle.setRejectionReason(reason != null ? reason.trim() : null);
+    vehicle.setRejectionReason(cleanReason);
     vehicle.setRejectedAt(Instant.now());
     vehicle.setRejectedByStaff(staff);
 
     Vehicle saved = vehicleRepository.save(vehicle);
+    notificationService.notifyVehicleRegistrationRejected(saved, cleanReason);
     log.info("Rejected vehicle registration: {}", saved.getId());
     return toResponse(saved);
   }

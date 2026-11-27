@@ -118,4 +118,12 @@ public interface InvoiceRepository extends JpaRepository<Invoice, UUID> {
       """)
   List<Invoice> findPaidInvoicesForPeriodWithDetails(
       @Param("billingPeriod") LocalDate billingPeriod);
+
+  @Query(
+      "SELECT i.id FROM Invoice i WHERE i.status = :status AND i.dueOn <= :asOfDate ORDER BY i.dueOn ASC, i.id ASC")
+  List<UUID> findDebtInvoiceIdsDueOnOrBefore(
+      @Param("status") InvoiceStatus status, @Param("asOfDate") LocalDate asOfDate);
+
+  @Query("SELECT i FROM Invoice i JOIN FETCH i.contract c JOIN FETCH c.tenant t WHERE i.id = :id")
+  Optional<Invoice> findByIdWithContractAndTenant(@Param("id") UUID id);
 }

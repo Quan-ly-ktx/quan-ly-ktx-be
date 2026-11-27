@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import com.uit.dormmanagement.exceptions.error.ContractErrorCode;
 import com.uit.dormmanagement.exceptions.error.ExpenseErrorCode;
 import com.uit.dormmanagement.exceptions.error.InvoiceErrorCode;
+import com.uit.dormmanagement.exceptions.error.NotificationErrorCode;
 import com.uit.dormmanagement.exceptions.error.TenantErrorCode;
 import com.uit.dormmanagement.exceptions.error.VehicleErrorCode;
 import com.uit.dormmanagement.exceptions.error.WebErrorCode;
@@ -245,6 +246,24 @@ class DomainErrorCodeTest {
 
     for (ExpenseErrorCode code : ExpenseErrorCode.values()) {
       assertThat(code.getErrorCode()).isNotBlank().startsWith("EXPENSE_");
+      assertThat(code.getMessage()).isNotBlank();
+      assertThat(code.getHttpStatus()).isNotNull();
+    }
+  }
+
+  @Test
+  @DisplayName("notificationErrorCode_shouldHaveAllRequiredCodesAndNonBlankFields")
+  void notificationErrorCode_shouldHaveAllRequiredCodesAndNonBlankFields() {
+    assertThat(NotificationErrorCode.values()).hasSize(1);
+    assertThat(NotificationErrorCode.NOTIFICATION_NOT_FOUND.getErrorCode())
+        .isEqualTo("NOTIFICATION_404");
+    assertThat(NotificationErrorCode.NOTIFICATION_NOT_FOUND.getHttpStatus())
+        .isEqualTo(HttpStatus.NOT_FOUND);
+    assertThat(NotificationErrorCode.NOTIFICATION_NOT_FOUND.getMessage())
+        .isEqualTo("Không tìm thấy thông báo tương ứng");
+
+    for (NotificationErrorCode code : NotificationErrorCode.values()) {
+      assertThat(code.getErrorCode()).isNotBlank().startsWith("NOTIFICATION_");
       assertThat(code.getMessage()).isNotBlank();
       assertThat(code.getHttpStatus()).isNotNull();
     }

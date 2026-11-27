@@ -56,7 +56,8 @@ public final class DataIntegrityViolationClassifier {
           Map.entry("payment_transactions_invoice_id_key", InvoiceErrorCode.INVOICE_ALREADY_PAID),
           Map.entry("payment_transactions_receipt_code_key", InvoiceErrorCode.INVOICE_ALREADY_PAID),
           Map.entry(
-              "uq_facility_expenses_salary_month", ExpenseErrorCode.SALARY_EXPENSE_ALREADY_EXISTS));
+              "uq_facility_expenses_salary_month", ExpenseErrorCode.SALARY_EXPENSE_ALREADY_EXISTS),
+          Map.entry("uq_notifications_dedupe_key", WebErrorCode.CONFLICT));
 
   private DataIntegrityViolationClassifier() {}
 

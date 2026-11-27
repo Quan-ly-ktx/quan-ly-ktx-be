@@ -8,6 +8,7 @@ import com.uit.dormmanagement.enums.ContractStatus;
 import com.uit.dormmanagement.enums.InvoiceStatus;
 import com.uit.dormmanagement.repositories.InvoiceRepository;
 import com.uit.dormmanagement.services.InvoiceIssuanceService;
+import com.uit.dormmanagement.services.NotificationService;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.Clock;
@@ -33,6 +34,7 @@ public class InvoiceIssuanceServiceImpl implements InvoiceIssuanceService {
   private static final int MONTHLY_ISSUANCE_DAY = 25;
 
   private final InvoiceRepository invoiceRepository;
+  private final NotificationService notificationService;
   private final Clock clock;
 
   @Override
@@ -78,7 +80,9 @@ public class InvoiceIssuanceServiceImpl implements InvoiceIssuanceService {
             .proofSubmittedAt(null)
             .build();
 
-    return invoiceRepository.saveAndFlush(invoice);
+    Invoice savedInvoice = invoiceRepository.saveAndFlush(invoice);
+    notificationService.notifyInvoiceIssued(savedInvoice);
+    return savedInvoice;
   }
 
   @Override

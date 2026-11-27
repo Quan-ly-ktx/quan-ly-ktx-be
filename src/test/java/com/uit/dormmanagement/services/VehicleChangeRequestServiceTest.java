@@ -50,6 +50,7 @@ class VehicleChangeRequestServiceTest {
   @Mock private StaffProfileRepository staffProfileRepository;
   @Mock private VehicleRegistrationValidator vehicleRegistrationValidator;
   @Mock private VehicleEvidenceStorage vehicleEvidenceStorage;
+  @Mock private NotificationService notificationService;
 
   @InjectMocks private VehicleChangeRequestServiceImpl service;
 
@@ -191,6 +192,7 @@ class VehicleChangeRequestServiceTest {
     assertThat(request.getNewVehicle().getStatus()).isEqualTo(VehicleStatus.ISSUED);
     assertThat(request.getNewVehicle().getReplacedVehicle()).isEqualTo(currentVehicle);
     assertThat(currentVehicle.getReplacedByVehicle()).isEqualTo(request.getNewVehicle());
+    verify(notificationService).notifyVehicleChangeApproved(request, request.getNewVehicle());
   }
 
   @Test
@@ -228,6 +230,7 @@ class VehicleChangeRequestServiceTest {
     assertThat(res.rejectionReason()).isEqualTo("Hồ sơ không khớp");
     assertThat(res.processedByStaffId()).isEqualTo(staff.getId());
     assertThat(currentVehicle.getStatus()).isEqualTo(VehicleStatus.ISSUED); // unchanged!
+    verify(notificationService).notifyVehicleChangeRejected(request, "Hồ sơ không khớp");
   }
 
   @Test
