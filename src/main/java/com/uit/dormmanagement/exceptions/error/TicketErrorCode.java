@@ -1,0 +1,26 @@
+package com.uit.dormmanagement.exceptions.error;
+
+import com.uit.dormmanagement.exceptions.AppErrorCode;
+import lombok.Getter;
+import lombok.RequiredArgsConstructor;
+import org.springframework.http.HttpStatus;
+
+@Getter
+@RequiredArgsConstructor
+public enum TicketErrorCode implements AppErrorCode {
+  TICKET_NOT_FOUND("TICKET_404", "Không tìm thấy sự cố", HttpStatus.NOT_FOUND),
+  TICKET_CODE_DUPLICATED("TICKET_409", "Mã sự cố đã tồn tại", HttpStatus.CONFLICT),
+  TICKET_INVALID_STATUS_TRANSITION(
+      "TICKET_409_STATUS", "Chuyển đổi trạng thái không hợp lệ", HttpStatus.CONFLICT),
+  TICKET_DEADLINE_PASSED(
+      "TICKET_400_DEADLINE", "Hạn giải quyết đã quá hạn", HttpStatus.BAD_REQUEST),
+  INVALID_ASSIGNEE(
+      "TICKET_400_ASSIGNEE", "Nhân viên không hợp lệ hoặc không hoạt động", HttpStatus.BAD_REQUEST),
+  REPORTER_NOT_FOUND("TICKET_404_REPORTER", "Không tìm thấy người báo", HttpStatus.NOT_FOUND),
+  ROOM_NOT_FOUND("TICKET_404_ROOM", "Không tìm thấy phòng", HttpStatus.NOT_FOUND),
+  BED_NOT_FOUND("TICKET_404_BED", "Không tìm thấy giường", HttpStatus.NOT_FOUND);
+
+  private final String errorCode;
+  private final String message;
+  private final HttpStatus httpStatus;
+}
