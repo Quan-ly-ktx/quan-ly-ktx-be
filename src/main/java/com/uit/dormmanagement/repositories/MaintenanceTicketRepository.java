@@ -44,53 +44,62 @@ public interface MaintenanceTicketRepository extends JpaRepository<MaintenanceTi
   @Query(
       value =
           """
-          SELECT t FROM MaintenanceTicket t
-          WHERE (:status IS NULL OR t.status = :status)
-            AND (:priority IS NULL OR t.priority = :priority)
-            AND (:category IS NULL OR t.category = :category)
-            AND (:assigneeStaffId IS NULL OR t.assigneeStaff.id = :assigneeStaffId)
-            AND (:fromDate IS NULL OR t.createdAt >= :fromDate)
-            AND (:toDate IS NULL OR t.createdAt <= :toDate)
-            AND (:search IS NULL OR :search = ''
-                 OR LOWER(t.ticketCode) LIKE LOWER(CONCAT('%', :search, '%'))
-                 OR LOWER(t.title) LIKE LOWER(CONCAT('%', :search, '%'))
-                 OR LOWER(t.description) LIKE LOWER(CONCAT('%', :search, '%'))
-                 OR LOWER(t.reporterTenant.fullName) LIKE LOWER(CONCAT('%', :search, '%'))
-                 OR LOWER(t.reporterTenant.phone) LIKE LOWER(CONCAT('%', :search, '%'))
-                 OR LOWER(t.reporterTenant.idCardNumber) LIKE LOWER(CONCAT('%', :search, '%'))
-                 OR LOWER(t.room.roomNumber) LIKE LOWER(CONCAT('%', :search, '%'))
-                 OR LOWER(t.assigneeStaff.fullName) LIKE LOWER(CONCAT('%', :search, '%'))
-                 OR LOWER(t.assigneeStaff.user.email) LIKE LOWER(CONCAT('%', :search, '%'))
+          SELECT t.* FROM maintenance_tickets t
+          LEFT JOIN tenants rt ON rt.id = t.reporter_tenant_id
+          LEFT JOIN rooms r ON r.id = t.room_id
+          LEFT JOIN staff_profiles asg ON asg.id = t.assignee_staff_id
+          LEFT JOIN users u ON u.id = asg.user_id
+          WHERE (CAST(:status AS varchar) IS NULL OR t.status = :status)
+            AND (CAST(:priority AS varchar) IS NULL OR t.priority = :priority)
+            AND (CAST(:category AS varchar) IS NULL OR t.category = :category)
+            AND (CAST(:assigneeStaffId AS uuid) IS NULL OR t.assignee_staff_id = :assigneeStaffId)
+            AND (CAST(:fromDate AS timestamptz) IS NULL OR t.created_at >= :fromDate)
+            AND (CAST(:toDate AS timestamptz) IS NULL OR t.created_at <= :toDate)
+            AND (CAST(:search AS varchar) IS NULL
+                 OR LOWER(t.ticket_code) LIKE LOWER('%' || :search || '%')
+                 OR LOWER(t.title) LIKE LOWER('%' || :search || '%')
+                 OR LOWER(t.description) LIKE LOWER('%' || :search || '%')
+                 OR LOWER(rt.full_name) LIKE LOWER('%' || :search || '%')
+                 OR LOWER(rt.phone) LIKE LOWER('%' || :search || '%')
+                 OR LOWER(rt.id_card_number) LIKE LOWER('%' || :search || '%')
+                 OR LOWER(r.room_number) LIKE LOWER('%' || :search || '%')
+                 OR LOWER(asg.full_name) LIKE LOWER('%' || :search || '%')
+                 OR LOWER(u.email) LIKE LOWER('%' || :search || '%')
                  )
           ORDER BY
-            CASE t.priority
+            CASE t.priority::text
               WHEN 'URGENT' THEN 0
               WHEN 'HIGH' THEN 1
               WHEN 'NORMAL' THEN 2
             END,
-            t.createdAt DESC
+            t.created_at DESC
           """,
       countQuery =
           """
-          SELECT COUNT(t) FROM MaintenanceTicket t
-          WHERE (:status IS NULL OR t.status = :status)
-            AND (:priority IS NULL OR t.priority = :priority)
-            AND (:category IS NULL OR t.category = :category)
-            AND (:assigneeStaffId IS NULL OR t.assigneeStaff.id = :assigneeStaffId)
-            AND (:fromDate IS NULL OR t.createdAt >= :fromDate)
-            AND (:toDate IS NULL OR t.createdAt <= :toDate)
-            AND (:search IS NULL OR :search = ''
-                 OR LOWER(t.ticketCode) LIKE LOWER(CONCAT('%', :search, '%'))
-                 OR LOWER(t.title) LIKE LOWER(CONCAT('%', :search, '%'))
-                 OR LOWER(t.description) LIKE LOWER(CONCAT('%', :search, '%'))
-                 OR LOWER(t.reporterTenant.fullName) LIKE LOWER(CONCAT('%', :search, '%'))
-                 OR LOWER(t.reporterTenant.phone) LIKE LOWER(CONCAT('%', :search, '%'))
-                 OR LOWER(t.reporterTenant.idCardNumber) LIKE LOWER(CONCAT('%', :search, '%'))
-                 OR LOWER(t.room.roomNumber) LIKE LOWER(CONCAT('%', :search, '%'))
-                 OR LOWER(t.assigneeStaff.fullName) LIKE LOWER(CONCAT('%', :search, '%'))
-                 OR LOWER(t.assigneeStaff.user.email) LIKE LOWER(CONCAT('%', :search, '%'))
+          SELECT COUNT(*) FROM maintenance_tickets t
+          LEFT JOIN tenants rt ON rt.id = t.reporter_tenant_id
+          LEFT JOIN rooms r ON r.id = t.room_id
+          LEFT JOIN staff_profiles asg ON asg.id = t.assignee_staff_id
+          LEFT JOIN users u ON u.id = asg.user_id
+          WHERE (CAST(:status AS varchar) IS NULL OR t.status = :status)
+            AND (CAST(:priority AS varchar) IS NULL OR t.priority = :priority)
+            AND (CAST(:category AS varchar) IS NULL OR t.category = :category)
+            AND (CAST(:assigneeStaffId AS uuid) IS NULL OR t.assignee_staff_id = :assigneeStaffId)
+            AND (CAST(:fromDate AS timestamptz) IS NULL OR t.created_at >= :fromDate)
+            AND (CAST(:toDate AS timestamptz) IS NULL OR t.created_at <= :toDate)
+            AND (CAST(:search AS varchar) IS NULL
+                 OR LOWER(t.ticket_code) LIKE LOWER('%' || :search || '%')
+                 OR LOWER(t.title) LIKE LOWER('%' || :search || '%')
+                 OR LOWER(t.description) LIKE LOWER('%' || :search || '%')
+                 OR LOWER(rt.full_name) LIKE LOWER('%' || :search || '%')
+                 OR LOWER(rt.phone) LIKE LOWER('%' || :search || '%')
+                 OR LOWER(rt.id_card_number) LIKE LOWER('%' || :search || '%')
+                 OR LOWER(r.room_number) LIKE LOWER('%' || :search || '%')
+                 OR LOWER(asg.full_name) LIKE LOWER('%' || :search || '%')
+                 OR LOWER(u.email) LIKE LOWER('%' || :search || '%')
                  )
-          """)
+          """,
+      nativeQuery = true)
   Page<MaintenanceTicket> findTicketsWithFilters(
       @Param("status") TicketStatus status,
       @Param("priority") TicketPriority priority,

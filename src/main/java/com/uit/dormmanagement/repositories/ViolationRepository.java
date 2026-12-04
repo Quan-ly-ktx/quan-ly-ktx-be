@@ -29,41 +29,48 @@ public interface ViolationRepository extends JpaRepository<Violation, UUID> {
   @Query(
       value =
           """
-          SELECT v FROM Violation v
-          WHERE (:tenantId IS NULL OR v.tenant.id = :tenantId)
-            AND (:violationType IS NULL OR v.violationType = :violationType)
-            AND (:level IS NULL OR v.level = :level)
-            AND (:fromDate IS NULL OR v.occurredOn >= :fromDate)
-            AND (:toDate IS NULL OR v.occurredOn <= :toDate)
-            AND (:search IS NULL OR :search = ''
-                 OR LOWER(v.violationCode) LIKE LOWER(CONCAT('%', :search, '%'))
-                 OR LOWER(v.tenant.fullName) LIKE LOWER(CONCAT('%', :search, '%'))
-                 OR LOWER(v.tenant.tenantCode) LIKE LOWER(CONCAT('%', :search, '%'))
-                 OR LOWER(v.tenant.phone) LIKE LOWER(CONCAT('%', :search, '%'))
-                 OR LOWER(v.tenant.idCardNumber) LIKE LOWER(CONCAT('%', :search, '%'))
-                 OR LOWER(v.issuedByStaff.fullName) LIKE LOWER(CONCAT('%', :search, '%'))
-                 OR LOWER(v.issuedByStaff.user.email) LIKE LOWER(CONCAT('%', :search, '%'))
+          SELECT v.* FROM violations v
+          LEFT JOIN tenants t ON t.id = v.tenant_id
+          LEFT JOIN staff_profiles ibs ON ibs.id = v.issued_by_staff_id
+          LEFT JOIN users u ON u.id = ibs.user_id
+          WHERE (CAST(:tenantId AS uuid) IS NULL OR v.tenant_id = :tenantId)
+            AND (CAST(:violationType AS varchar) IS NULL OR v.violation_type = :violationType)
+            AND (CAST(:level AS varchar) IS NULL OR v.level = :level)
+            AND (CAST(:fromDate AS date) IS NULL OR v.occurred_on >= :fromDate)
+            AND (CAST(:toDate AS date) IS NULL OR v.occurred_on <= :toDate)
+            AND (CAST(:search AS varchar) IS NULL
+                 OR LOWER(v.violation_code) LIKE LOWER('%' || :search || '%')
+                 OR LOWER(t.full_name) LIKE LOWER('%' || :search || '%')
+                 OR LOWER(t.tenant_code) LIKE LOWER('%' || :search || '%')
+                 OR LOWER(t.phone) LIKE LOWER('%' || :search || '%')
+                 OR LOWER(t.id_card_number) LIKE LOWER('%' || :search || '%')
+                 OR LOWER(ibs.full_name) LIKE LOWER('%' || :search || '%')
+                 OR LOWER(u.email) LIKE LOWER('%' || :search || '%')
                  )
-          ORDER BY v.occurredOn DESC, v.createdAt DESC
+          ORDER BY v.occurred_on DESC, v.created_at DESC
           """,
       countQuery =
           """
-          SELECT COUNT(v) FROM Violation v
-          WHERE (:tenantId IS NULL OR v.tenant.id = :tenantId)
-            AND (:violationType IS NULL OR v.violationType = :violationType)
-            AND (:level IS NULL OR v.level = :level)
-            AND (:fromDate IS NULL OR v.occurredOn >= :fromDate)
-            AND (:toDate IS NULL OR v.occurredOn <= :toDate)
-            AND (:search IS NULL OR :search = ''
-                 OR LOWER(v.violationCode) LIKE LOWER(CONCAT('%', :search, '%'))
-                 OR LOWER(v.tenant.fullName) LIKE LOWER(CONCAT('%', :search, '%'))
-                 OR LOWER(v.tenant.tenantCode) LIKE LOWER(CONCAT('%', :search, '%'))
-                 OR LOWER(v.tenant.phone) LIKE LOWER(CONCAT('%', :search, '%'))
-                 OR LOWER(v.tenant.idCardNumber) LIKE LOWER(CONCAT('%', :search, '%'))
-                 OR LOWER(v.issuedByStaff.fullName) LIKE LOWER(CONCAT('%', :search, '%'))
-                 OR LOWER(v.issuedByStaff.user.email) LIKE LOWER(CONCAT('%', :search, '%'))
+          SELECT COUNT(*) FROM violations v
+          LEFT JOIN tenants t ON t.id = v.tenant_id
+          LEFT JOIN staff_profiles ibs ON ibs.id = v.issued_by_staff_id
+          LEFT JOIN users u ON u.id = ibs.user_id
+          WHERE (CAST(:tenantId AS uuid) IS NULL OR v.tenant_id = :tenantId)
+            AND (CAST(:violationType AS varchar) IS NULL OR v.violation_type = :violationType)
+            AND (CAST(:level AS varchar) IS NULL OR v.level = :level)
+            AND (CAST(:fromDate AS date) IS NULL OR v.occurred_on >= :fromDate)
+            AND (CAST(:toDate AS date) IS NULL OR v.occurred_on <= :toDate)
+            AND (CAST(:search AS varchar) IS NULL
+                 OR LOWER(v.violation_code) LIKE LOWER('%' || :search || '%')
+                 OR LOWER(t.full_name) LIKE LOWER('%' || :search || '%')
+                 OR LOWER(t.tenant_code) LIKE LOWER('%' || :search || '%')
+                 OR LOWER(t.phone) LIKE LOWER('%' || :search || '%')
+                 OR LOWER(t.id_card_number) LIKE LOWER('%' || :search || '%')
+                 OR LOWER(ibs.full_name) LIKE LOWER('%' || :search || '%')
+                 OR LOWER(u.email) LIKE LOWER('%' || :search || '%')
                  )
-          """)
+          """,
+      nativeQuery = true)
   Page<Violation> findViolationsWithFilters(
       @Param("tenantId") UUID tenantId,
       @Param("violationType") ViolationType violationType,
