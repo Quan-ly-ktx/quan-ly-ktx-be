@@ -40,6 +40,8 @@ public interface TenantRepository extends JpaRepository<Tenant, UUID> {
 
   List<Tenant> findByResidentStatus(ResidentStatus residentStatus);
 
+  long countByResidentStatus(ResidentStatus residentStatus);
+
   long countByTenantCodeStartingWith(String prefix);
 
   @Query(

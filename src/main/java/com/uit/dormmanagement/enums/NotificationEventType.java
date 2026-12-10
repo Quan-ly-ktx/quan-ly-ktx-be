@@ -14,7 +14,11 @@ public enum NotificationEventType {
   VIOLATION_CREATED("Lập biên bản vi phạm"),
   VEHICLE_REGISTRATION_REJECTED("Từ chối đăng ký xe"),
   VEHICLE_CHANGE_APPROVED("Duyệt đổi xe"),
-  VEHICLE_CHANGE_REJECTED("Từ chối đổi xe");
+  VEHICLE_CHANGE_REJECTED("Từ chối đổi xe"),
+  TICKET_CREATED("Tạo sự cố mới"),
+  TICKET_ASSIGNED("Phân công sự cố"),
+  TICKET_STATUS_UPDATED("Cập nhật trạng thái sự cố"),
+  TICKET_RESOLVED("Sự cố đã giải quyết");
 
   private final String displayName;
 }
