@@ -207,11 +207,11 @@ jobs:
           export DOCKER_HOST=unix:///run/podman/podman.sock
 
           if [[ -n "${GHCR_TOKEN:-}" ]]; then
-            printf '%s\n' "${GHCR_TOKEN}" | sudo podman login ghcr.io -u "${GHCR_ACTOR}" --password-stdin >/dev/null
+            sudo DOCKER_HOST=unix:///run/podman/podman.sock podman pull --creds "${GHCR_ACTOR}:${GHCR_TOKEN}" ghcr.io/quan-ly-ktx/quan-ly-ktx-be:latest
+          else
+            sudo DOCKER_HOST=unix:///run/podman/podman.sock podman pull ghcr.io/quan-ly-ktx/quan-ly-ktx-be:latest
           fi
-
-          sudo DOCKER_HOST=unix:///run/podman/podman.sock podman compose -f ~/gitops/compose/dorm/compose.prod.yml pull dorm-be
-          sudo DOCKER_HOST=unix:///run/podman/podman.sock podman compose -f ~/gitops/compose/dorm/compose.prod.yml up -d
+          sudo DOCKER_HOST=unix:///run/podman/podman.sock podman compose -f ~/gitops/compose/dorm/compose.prod.yml up -d --no-build --pull=never
 
           READY=false
           for i in $(seq 1 45); do
