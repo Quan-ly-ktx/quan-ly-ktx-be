@@ -29,6 +29,10 @@ public interface MaintenanceTicketRepository extends JpaRepository<MaintenanceTi
 
   List<MaintenanceTicket> findByReporterTenantId(UUID reporterTenantId);
 
+  Page<MaintenanceTicket> findByReporterTenantId(UUID reporterTenantId, Pageable pageable);
+
+  Optional<MaintenanceTicket> findByIdAndReporterTenantId(UUID id, UUID reporterTenantId);
+
   List<MaintenanceTicket> findByAssigneeStaffId(UUID assigneeStaffId);
 
   List<MaintenanceTicket> findByStatus(TicketStatus status);

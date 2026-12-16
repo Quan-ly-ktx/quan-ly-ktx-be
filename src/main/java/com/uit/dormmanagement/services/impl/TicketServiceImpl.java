@@ -1,15 +1,18 @@
 package com.uit.dormmanagement.services.impl;
 
 import com.uit.dormmanagement.dtos.request.ticket.AssignTicketRequest;
+import com.uit.dormmanagement.dtos.request.ticket.CreateTenantTicketRequest;
 import com.uit.dormmanagement.dtos.request.ticket.CreateTicketRequest;
 import com.uit.dormmanagement.dtos.request.ticket.UpdateTicketRequest;
 import com.uit.dormmanagement.dtos.response.ticket.TicketDetailResponse;
 import com.uit.dormmanagement.dtos.response.ticket.TicketSummaryResponse;
 import com.uit.dormmanagement.entities.Bed;
+import com.uit.dormmanagement.entities.Contract;
 import com.uit.dormmanagement.entities.MaintenanceTicket;
 import com.uit.dormmanagement.entities.Room;
 import com.uit.dormmanagement.entities.StaffProfile;
 import com.uit.dormmanagement.entities.Tenant;
+import com.uit.dormmanagement.enums.ContractStatus;
 import com.uit.dormmanagement.enums.NotificationEventType;
 import com.uit.dormmanagement.enums.TicketCategory;
 import com.uit.dormmanagement.enums.TicketPriority;
@@ -19,11 +22,13 @@ import com.uit.dormmanagement.enums.UserStatus;
 import com.uit.dormmanagement.exceptions.BaseAppException;
 import com.uit.dormmanagement.exceptions.error.TicketErrorCode;
 import com.uit.dormmanagement.repositories.BedRepository;
+import com.uit.dormmanagement.repositories.ContractRepository;
 import com.uit.dormmanagement.repositories.MaintenanceTicketRepository;
 import com.uit.dormmanagement.repositories.RoomRepository;
 import com.uit.dormmanagement.repositories.StaffProfileRepository;
 import com.uit.dormmanagement.repositories.TenantRepository;
 import com.uit.dormmanagement.services.NotificationService;
+import com.uit.dormmanagement.services.StorageService;
 import com.uit.dormmanagement.services.TicketCodeGenerator;
 import com.uit.dormmanagement.services.TicketService;
 import java.time.Instant;
@@ -34,6 +39,7 @@ import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.multipart.MultipartFile;
 
 @Slf4j
 @Service
@@ -44,9 +50,11 @@ public class TicketServiceImpl implements TicketService {
   private final RoomRepository roomRepository;
   private final BedRepository bedRepository;
   private final TenantRepository tenantRepository;
+  private final ContractRepository contractRepository;
   private final StaffProfileRepository staffProfileRepository;
   private final TicketCodeGenerator ticketCodeGenerator;
   private final NotificationService notificationService;
+  private final StorageService storageService;
 
   private record LockedTicketAggregate(MaintenanceTicket ticket) {}
 
@@ -151,6 +159,73 @@ public class TicketServiceImpl implements TicketService {
 
     log.info("Created ticket {} for room {}", ticketCode, room.getRoomNumber());
     return toDetailResponse(savedTicket);
+  }
+
+  @Override
+  @Transactional
+  public TicketDetailResponse createTenantTicket(
+      UUID userId, CreateTenantTicketRequest request, MultipartFile reportImage) {
+    Tenant reporterTenant =
+        tenantRepository
+            .findByUserId(userId)
+            .orElseThrow(() -> new BaseAppException(TicketErrorCode.REPORTER_NOT_FOUND));
+
+    Contract activeContract =
+        contractRepository
+            .findByTenantIdAndStatus(reporterTenant.getId(), ContractStatus.ACTIVE)
+            .orElseThrow(() -> new BaseAppException(TicketErrorCode.TENANT_ROOM_ACCESS_DENIED));
+
+    Bed occupiedBed = activeContract.getBed();
+    Room room = occupiedBed.getRoom();
+    if (!room.getId().equals(request.getRoomId())
+        || (request.getBedId() != null && !occupiedBed.getId().equals(request.getBedId()))) {
+      throw new BaseAppException(TicketErrorCode.TENANT_ROOM_ACCESS_DENIED);
+    }
+
+    String reportImageFileKey = request.getReportImageFileKey();
+    if (reportImage != null && !reportImage.isEmpty()) {
+      reportImageFileKey = storageService.uploadFile(reportImage, "tickets");
+    }
+
+    CreateTicketRequest adminRequest =
+        CreateTicketRequest.builder()
+            .roomId(room.getId())
+            .bedId(occupiedBed.getId())
+            .reporterTenantId(reporterTenant.getId())
+            .title(request.getTitle())
+            .description(request.getDescription())
+            .category(request.getCategory())
+            .priority(request.getPriority())
+            .reportImageFileKey(reportImageFileKey)
+            .build();
+
+    return createTicket(adminRequest);
+  }
+
+  @Override
+  @Transactional(readOnly = true)
+  public Page<TicketSummaryResponse> getTenantTickets(UUID userId, Pageable pageable) {
+    Tenant tenant =
+        tenantRepository
+            .findByUserId(userId)
+            .orElseThrow(() -> new BaseAppException(TicketErrorCode.REPORTER_NOT_FOUND));
+    return ticketRepository
+        .findByReporterTenantId(tenant.getId(), pageable)
+        .map(this::toSummaryResponse);
+  }
+
+  @Override
+  @Transactional(readOnly = true)
+  public TicketDetailResponse getTenantTicketById(UUID userId, UUID ticketId) {
+    Tenant tenant =
+        tenantRepository
+            .findByUserId(userId)
+            .orElseThrow(() -> new BaseAppException(TicketErrorCode.REPORTER_NOT_FOUND));
+    MaintenanceTicket ticket =
+        ticketRepository
+            .findByIdAndReporterTenantId(ticketId, tenant.getId())
+            .orElseThrow(() -> new BaseAppException(TicketErrorCode.TICKET_NOT_FOUND));
+    return toDetailResponse(ticket);
   }
 
   @Override
