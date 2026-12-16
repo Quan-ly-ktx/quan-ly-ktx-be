@@ -2,6 +2,7 @@ package com.uit.dormmanagement.services;
 
 import com.uit.dormmanagement.dtos.request.ticket.AssignTicketRequest;
 import com.uit.dormmanagement.dtos.request.ticket.CreateTicketRequest;
+import com.uit.dormmanagement.dtos.request.ticket.CreateTenantTicketRequest;
 import com.uit.dormmanagement.dtos.request.ticket.UpdateTicketRequest;
 import com.uit.dormmanagement.dtos.response.ticket.TicketDetailResponse;
 import com.uit.dormmanagement.dtos.response.ticket.TicketSummaryResponse;
@@ -11,6 +12,7 @@ import com.uit.dormmanagement.enums.TicketStatus;
 import java.time.Instant;
 import java.util.UUID;
 import org.springframework.data.domain.Page;
+import org.springframework.web.multipart.MultipartFile;
 import org.springframework.data.domain.Pageable;
 
 public interface TicketService {
@@ -28,6 +30,13 @@ public interface TicketService {
   TicketDetailResponse getTicketById(UUID ticketId);
 
   TicketDetailResponse createTicket(CreateTicketRequest request);
+
+  TicketDetailResponse createTenantTicket(
+      UUID userId, CreateTenantTicketRequest request, MultipartFile reportImage);
+
+  Page<TicketSummaryResponse> getTenantTickets(UUID userId, Pageable pageable);
+
+  TicketDetailResponse getTenantTicketById(UUID userId, UUID ticketId);
 
   TicketDetailResponse assignTicket(UUID ticketId, AssignTicketRequest request);
 

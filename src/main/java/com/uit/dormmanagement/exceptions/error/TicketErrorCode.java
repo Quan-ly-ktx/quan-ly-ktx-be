@@ -18,7 +18,9 @@ public enum TicketErrorCode implements AppErrorCode {
       "TICKET_400_ASSIGNEE", "Nhân viên không hợp lệ hoặc không hoạt động", HttpStatus.BAD_REQUEST),
   REPORTER_NOT_FOUND("TICKET_404_REPORTER", "Không tìm thấy người báo", HttpStatus.NOT_FOUND),
   ROOM_NOT_FOUND("TICKET_404_ROOM", "Không tìm thấy phòng", HttpStatus.NOT_FOUND),
-  BED_NOT_FOUND("TICKET_404_BED", "Không tìm thấy giường", HttpStatus.NOT_FOUND);
+  BED_NOT_FOUND("TICKET_404_BED", "Không tìm thấy giường", HttpStatus.NOT_FOUND),
+  TENANT_ROOM_ACCESS_DENIED(
+      "TICKET_403_ROOM", "Tenant không có quyền báo sự cố cho phòng hoặc giường này", HttpStatus.FORBIDDEN);
 
   private final String errorCode;
   private final String message;
