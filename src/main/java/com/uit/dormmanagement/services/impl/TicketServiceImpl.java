@@ -1,8 +1,8 @@
 package com.uit.dormmanagement.services.impl;
 
 import com.uit.dormmanagement.dtos.request.ticket.AssignTicketRequest;
-import com.uit.dormmanagement.dtos.request.ticket.CreateTicketRequest;
 import com.uit.dormmanagement.dtos.request.ticket.CreateTenantTicketRequest;
+import com.uit.dormmanagement.dtos.request.ticket.CreateTicketRequest;
 import com.uit.dormmanagement.dtos.request.ticket.UpdateTicketRequest;
 import com.uit.dormmanagement.dtos.response.ticket.TicketDetailResponse;
 import com.uit.dormmanagement.dtos.response.ticket.TicketSummaryResponse;
@@ -33,13 +33,13 @@ import com.uit.dormmanagement.services.TicketCodeGenerator;
 import com.uit.dormmanagement.services.TicketService;
 import java.time.Instant;
 import java.util.UUID;
-import org.springframework.web.multipart.MultipartFile;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.multipart.MultipartFile;
 
 @Slf4j
 @Service
@@ -209,7 +209,9 @@ public class TicketServiceImpl implements TicketService {
         tenantRepository
             .findByUserId(userId)
             .orElseThrow(() -> new BaseAppException(TicketErrorCode.REPORTER_NOT_FOUND));
-    return ticketRepository.findByReporterTenantId(tenant.getId(), pageable).map(this::toSummaryResponse);
+    return ticketRepository
+        .findByReporterTenantId(tenant.getId(), pageable)
+        .map(this::toSummaryResponse);
   }
 
   @Override
