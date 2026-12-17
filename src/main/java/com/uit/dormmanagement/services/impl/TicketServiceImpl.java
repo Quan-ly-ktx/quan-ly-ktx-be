@@ -291,8 +291,7 @@ public class TicketServiceImpl implements TicketService {
         "Sự cố " + ticket.getTicketCode() + " đã được kỹ thuật viên bắt đầu xử lý.",
         "TICKET_STATUS_" + savedTicket.getId() + "_IN_PROGRESS");
 
-    log.info(
-        "Technician {} started ticket {}", staff.getFullName(), savedTicket.getTicketCode());
+    log.info("Technician {} started ticket {}", staff.getFullName(), savedTicket.getTicketCode());
     return toDetailResponse(savedTicket);
   }
 
@@ -345,8 +344,7 @@ public class TicketServiceImpl implements TicketService {
             + savedTicket.getResolutionNotes(),
         "TICKET_RESOLVED_" + savedTicket.getId());
 
-    log.info(
-        "Technician {} completed ticket {}", staff.getFullName(), savedTicket.getTicketCode());
+    log.info("Technician {} completed ticket {}", staff.getFullName(), savedTicket.getTicketCode());
     return toDetailResponse(savedTicket);
   }
 
