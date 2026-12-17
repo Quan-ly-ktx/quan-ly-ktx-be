@@ -28,6 +28,7 @@ public class TicketSummaryResponse {
   private TicketCategory category;
   private TicketPriority priority;
   private TicketStatus status;
+  private UUID assigneeStaffId;
   private String assigneeName;
   private Instant deadlineAt;
   private Instant createdAt;
