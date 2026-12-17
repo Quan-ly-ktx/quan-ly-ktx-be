@@ -1,6 +1,7 @@
 package com.uit.dormmanagement.services;
 
 import com.uit.dormmanagement.dtos.request.ticket.AssignTicketRequest;
+import com.uit.dormmanagement.dtos.request.ticket.CompleteTechnicianTicketRequest;
 import com.uit.dormmanagement.dtos.request.ticket.CreateTenantTicketRequest;
 import com.uit.dormmanagement.dtos.request.ticket.CreateTicketRequest;
 import com.uit.dormmanagement.dtos.request.ticket.UpdateTicketRequest;
@@ -37,6 +38,16 @@ public interface TicketService {
   Page<TicketSummaryResponse> getTenantTickets(UUID userId, Pageable pageable);
 
   TicketDetailResponse getTenantTicketById(UUID userId, UUID ticketId);
+
+  Page<TicketSummaryResponse> getTechnicianTickets(
+      UUID userId, TicketStatus status, Pageable pageable);
+
+  TicketDetailResponse getTechnicianTicketById(UUID userId, UUID ticketId);
+
+  TicketDetailResponse startTechnicianTicket(UUID userId, UUID ticketId);
+
+  TicketDetailResponse completeTechnicianTicket(
+      UUID userId, UUID ticketId, CompleteTechnicianTicketRequest request);
 
   TicketDetailResponse assignTicket(UUID ticketId, AssignTicketRequest request);
 

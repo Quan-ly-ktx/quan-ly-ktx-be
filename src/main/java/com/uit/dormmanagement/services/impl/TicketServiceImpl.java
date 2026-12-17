@@ -1,6 +1,7 @@
 package com.uit.dormmanagement.services.impl;
 
 import com.uit.dormmanagement.dtos.request.ticket.AssignTicketRequest;
+import com.uit.dormmanagement.dtos.request.ticket.CompleteTechnicianTicketRequest;
 import com.uit.dormmanagement.dtos.request.ticket.CreateTenantTicketRequest;
 import com.uit.dormmanagement.dtos.request.ticket.CreateTicketRequest;
 import com.uit.dormmanagement.dtos.request.ticket.UpdateTicketRequest;
@@ -12,6 +13,7 @@ import com.uit.dormmanagement.entities.MaintenanceTicket;
 import com.uit.dormmanagement.entities.Room;
 import com.uit.dormmanagement.entities.StaffProfile;
 import com.uit.dormmanagement.entities.Tenant;
+import com.uit.dormmanagement.entities.TicketReplacementPart;
 import com.uit.dormmanagement.enums.ContractStatus;
 import com.uit.dormmanagement.enums.NotificationEventType;
 import com.uit.dormmanagement.enums.TicketCategory;
@@ -27,6 +29,7 @@ import com.uit.dormmanagement.repositories.MaintenanceTicketRepository;
 import com.uit.dormmanagement.repositories.RoomRepository;
 import com.uit.dormmanagement.repositories.StaffProfileRepository;
 import com.uit.dormmanagement.repositories.TenantRepository;
+import com.uit.dormmanagement.repositories.TicketReplacementPartRepository;
 import com.uit.dormmanagement.services.NotificationService;
 import com.uit.dormmanagement.services.StorageService;
 import com.uit.dormmanagement.services.TicketCodeGenerator;
@@ -52,6 +55,7 @@ public class TicketServiceImpl implements TicketService {
   private final TenantRepository tenantRepository;
   private final ContractRepository contractRepository;
   private final StaffProfileRepository staffProfileRepository;
+  private final TicketReplacementPartRepository replacementPartRepository;
   private final TicketCodeGenerator ticketCodeGenerator;
   private final NotificationService notificationService;
   private final StorageService storageService;
@@ -226,6 +230,124 @@ public class TicketServiceImpl implements TicketService {
             .findByIdAndReporterTenantId(ticketId, tenant.getId())
             .orElseThrow(() -> new BaseAppException(TicketErrorCode.TICKET_NOT_FOUND));
     return toDetailResponse(ticket);
+  }
+
+  private StaffProfile resolveTechnicianByUserId(UUID userId) {
+    StaffProfile staff =
+        staffProfileRepository
+            .findByUserId(userId)
+            .orElseThrow(() -> new BaseAppException(TicketErrorCode.INVALID_ASSIGNEE));
+    if (staff.getUser() == null
+        || staff.getUser().getRole() != UserRole.TECHNICIAN
+        || staff.getUser().getStatus() != UserStatus.ACTIVE) {
+      throw new BaseAppException(TicketErrorCode.INVALID_ASSIGNEE);
+    }
+    return staff;
+  }
+
+  @Override
+  @Transactional(readOnly = true)
+  public Page<TicketSummaryResponse> getTechnicianTickets(
+      UUID userId, TicketStatus status, Pageable pageable) {
+    StaffProfile staff = resolveTechnicianByUserId(userId);
+    Page<MaintenanceTicket> page =
+        status != null
+            ? ticketRepository.findByAssigneeStaffIdAndStatus(staff.getId(), status, pageable)
+            : ticketRepository.findByAssigneeStaffId(staff.getId(), pageable);
+    return page.map(this::toSummaryResponse);
+  }
+
+  @Override
+  @Transactional(readOnly = true)
+  public TicketDetailResponse getTechnicianTicketById(UUID userId, UUID ticketId) {
+    StaffProfile staff = resolveTechnicianByUserId(userId);
+    MaintenanceTicket ticket =
+        ticketRepository
+            .findByIdAndAssigneeStaffId(ticketId, staff.getId())
+            .orElseThrow(() -> new BaseAppException(TicketErrorCode.TICKET_NOT_FOUND));
+    return toDetailResponse(ticket);
+  }
+
+  @Override
+  @Transactional
+  public TicketDetailResponse startTechnicianTicket(UUID userId, UUID ticketId) {
+    StaffProfile staff = resolveTechnicianByUserId(userId);
+    LockedTicketAggregate aggregate = lockTicket(ticketId);
+    MaintenanceTicket ticket = aggregate.ticket();
+
+    if (ticket.getAssigneeStaff() == null
+        || !ticket.getAssigneeStaff().getId().equals(staff.getId())) {
+      throw new BaseAppException(TicketErrorCode.TICKET_NOT_FOUND);
+    }
+    validateStatusTransition(ticket.getStatus(), TicketStatus.IN_PROGRESS);
+
+    ticket.setStatus(TicketStatus.IN_PROGRESS);
+    MaintenanceTicket savedTicket = ticketRepository.save(ticket);
+
+    notificationService.createNotification(
+        ticket.getReporterTenant().getId(),
+        NotificationEventType.TICKET_STATUS_UPDATED,
+        "Kỹ thuật viên đang xử lý sự cố",
+        "Sự cố " + ticket.getTicketCode() + " đã được kỹ thuật viên bắt đầu xử lý.",
+        "TICKET_STATUS_" + savedTicket.getId() + "_IN_PROGRESS");
+
+    log.info(
+        "Technician {} started ticket {}", staff.getFullName(), savedTicket.getTicketCode());
+    return toDetailResponse(savedTicket);
+  }
+
+  @Override
+  @Transactional
+  public TicketDetailResponse completeTechnicianTicket(
+      UUID userId, UUID ticketId, CompleteTechnicianTicketRequest request) {
+    StaffProfile staff = resolveTechnicianByUserId(userId);
+    LockedTicketAggregate aggregate = lockTicket(ticketId);
+    MaintenanceTicket ticket = aggregate.ticket();
+
+    if (ticket.getAssigneeStaff() == null
+        || !ticket.getAssigneeStaff().getId().equals(staff.getId())) {
+      throw new BaseAppException(TicketErrorCode.TICKET_NOT_FOUND);
+    }
+    if (ticket.getStatus() == TicketStatus.COMPLETED) {
+      throw new BaseAppException(TicketErrorCode.TICKET_INVALID_STATUS_TRANSITION);
+    }
+
+    ticket.setResolutionNotes(request.getResolutionNotes().trim());
+    if (request.getResolutionImageFileKey() != null
+        && !request.getResolutionImageFileKey().isBlank()) {
+      ticket.setResolutionImageFileKey(request.getResolutionImageFileKey().trim());
+    }
+    ticket.setStatus(TicketStatus.COMPLETED);
+    ticket.setResolvedAt(Instant.now());
+
+    MaintenanceTicket savedTicket = ticketRepository.save(ticket);
+
+    if (request.getParts() != null && !request.getParts().isEmpty()) {
+      for (CompleteTechnicianTicketRequest.ReplacementPartInput partInput : request.getParts()) {
+        TicketReplacementPart part =
+            TicketReplacementPart.builder()
+                .ticket(savedTicket)
+                .partName(partInput.getName().trim())
+                .quantity(partInput.getQuantity())
+                .unitCost(partInput.getUnitPrice())
+                .build();
+        replacementPartRepository.save(part);
+      }
+    }
+
+    notificationService.createNotification(
+        ticket.getReporterTenant().getId(),
+        NotificationEventType.TICKET_RESOLVED,
+        "Sự cố đã được giải quyết",
+        "Sự cố "
+            + ticket.getTicketCode()
+            + " đã được giải quyết. Ghi chú: "
+            + savedTicket.getResolutionNotes(),
+        "TICKET_RESOLVED_" + savedTicket.getId());
+
+    log.info(
+        "Technician {} completed ticket {}", staff.getFullName(), savedTicket.getTicketCode());
+    return toDetailResponse(savedTicket);
   }
 
   @Override
@@ -412,6 +534,8 @@ public class TicketServiceImpl implements TicketService {
         .category(ticket.getCategory())
         .priority(ticket.getPriority())
         .status(ticket.getStatus())
+        .assigneeStaffId(
+            ticket.getAssigneeStaff() != null ? ticket.getAssigneeStaff().getId() : null)
         .assigneeName(assigneeName)
         .deadlineAt(ticket.getDeadlineAt())
         .createdAt(ticket.getCreatedAt())
