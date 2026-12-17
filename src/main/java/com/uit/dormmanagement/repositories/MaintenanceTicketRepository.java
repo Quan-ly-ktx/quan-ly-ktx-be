@@ -35,6 +35,13 @@ public interface MaintenanceTicketRepository extends JpaRepository<MaintenanceTi
 
   List<MaintenanceTicket> findByAssigneeStaffId(UUID assigneeStaffId);
 
+  Page<MaintenanceTicket> findByAssigneeStaffId(UUID assigneeStaffId, Pageable pageable);
+
+  Page<MaintenanceTicket> findByAssigneeStaffIdAndStatus(
+      UUID assigneeStaffId, TicketStatus status, Pageable pageable);
+
+  Optional<MaintenanceTicket> findByIdAndAssigneeStaffId(UUID id, UUID assigneeStaffId);
+
   List<MaintenanceTicket> findByStatus(TicketStatus status);
 
   List<MaintenanceTicket> findByPriority(TicketPriority priority);
