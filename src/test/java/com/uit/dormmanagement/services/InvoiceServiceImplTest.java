@@ -91,6 +91,7 @@ class InvoiceServiceImplTest {
   @Mock private StaffProfileRepository staffProfileRepository;
   @Mock private PrivateObjectStorage privateObjectStorage;
   @Mock private VietQrPayloadService vietQrPayloadService;
+  @Mock private NotificationService notificationService;
 
   private InvoiceServiceImpl invoiceService;
 
@@ -185,6 +186,7 @@ class InvoiceServiceImplTest {
         staffProfileRepository,
         privateObjectStorage,
         vietQrPayloadService,
+        notificationService,
         clock);
   }
 
@@ -415,7 +417,7 @@ class InvoiceServiceImplTest {
         .isInstanceOf(BaseAppException.class)
         .hasFieldOrPropertyWithValue("errorCode", InvoiceErrorCode.INVOICE_ALREADY_PAID);
 
-    verifyNoInteractions(privateObjectStorage);
+    verifyNoInteractions(privateObjectStorage, notificationService);
   }
 
   @Test
@@ -502,7 +504,7 @@ class InvoiceServiceImplTest {
     assertThatThrownBy(() -> invoiceService.submitProof(tenantUserId, invoiceId, brokenFile))
         .isInstanceOf(BaseAppException.class)
         .hasMessageContaining("Không thể đọc dữ liệu ảnh minh chứng");
-    verifyNoInteractions(privateObjectStorage);
+    verifyNoInteractions(privateObjectStorage, notificationService);
   }
 
   @Test
@@ -567,6 +569,9 @@ class InvoiceServiceImplTest {
     assertThat(dueTodayRes.overdue()).isFalse();
     assertThat(dueTodayRes.overdueDays()).isZero();
     verify(privateObjectStorage).deleteObject("invoices/" + invoiceId + "/proof/due-today.jpg");
+    verify(notificationService)
+        .notifyPaymentProofRejected(invoice, Instant.parse("2026-10-08T09:00:00Z"));
+    verify(notificationService).notifyPaymentProofRejected(invoice, FIXED_NOW);
   }
 
   @Test
@@ -598,7 +603,7 @@ class InvoiceServiceImplTest {
         .isInstanceOf(BaseAppException.class)
         .hasFieldOrPropertyWithValue("errorCode", InvoiceErrorCode.INVOICE_ALREADY_PAID);
 
-    verifyNoInteractions(privateObjectStorage);
+    verifyNoInteractions(privateObjectStorage, notificationService);
   }
 
   @Test
@@ -705,6 +710,7 @@ class InvoiceServiceImplTest {
     assertThat(savedTx.getAmount()).isEqualByComparingTo("1500000");
     assertThat(savedTx.getPaymentMethod()).isEqualTo(PaymentMethod.CASH);
     assertThat(savedTx.getConfirmedByStaff()).isSameAs(managerStaff);
+    verify(notificationService).notifyPaymentConfirmed(invoice, PaymentMethod.CASH);
     verifyNoInteractions(privateObjectStorage, vietQrPayloadService);
   }
 
@@ -776,6 +782,7 @@ class InvoiceServiceImplTest {
 
     verify(invoiceRepository, never()).saveAndFlush(any());
     verify(paymentTransactionRepository, never()).saveAndFlush(any());
+    verifyNoInteractions(notificationService);
   }
 
   @Test
@@ -867,6 +874,7 @@ class InvoiceServiceImplTest {
     assertThat(savedTx.getReceiptCode()).isEqualTo("PT-INV-202610-HD-2026-0099");
     assertThat(savedTx.getAmount()).isEqualByComparingTo("1500000");
     assertThat(savedTx.getConfirmedByStaff()).isSameAs(managerStaff);
+    verify(notificationService).notifyPaymentConfirmed(invoice, PaymentMethod.VIETQR_TRANSFER);
     verifyNoInteractions(privateObjectStorage, vietQrPayloadService);
   }
 
@@ -956,6 +964,7 @@ class InvoiceServiceImplTest {
 
     verify(invoiceRepository, never()).saveAndFlush(any());
     verify(paymentTransactionRepository, never()).saveAndFlush(any());
+    verifyNoInteractions(notificationService);
   }
 
   @Test

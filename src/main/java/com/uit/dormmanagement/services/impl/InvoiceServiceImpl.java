@@ -28,6 +28,7 @@ import com.uit.dormmanagement.repositories.PaymentTransactionRepository;
 import com.uit.dormmanagement.repositories.StaffProfileRepository;
 import com.uit.dormmanagement.repositories.TenantRepository;
 import com.uit.dormmanagement.services.InvoiceService;
+import com.uit.dormmanagement.services.NotificationService;
 import com.uit.dormmanagement.services.PrivateObjectStorage;
 import com.uit.dormmanagement.services.StoredObjectContent;
 import com.uit.dormmanagement.services.VietQrPayloadService;
@@ -83,6 +84,7 @@ public class InvoiceServiceImpl implements InvoiceService {
   private final StaffProfileRepository staffProfileRepository;
   private final PrivateObjectStorage privateObjectStorage;
   private final VietQrPayloadService vietQrPayloadService;
+  private final NotificationService notificationService;
   private final Clock clock;
 
   public static String adminProofContentPath(UUID invoiceId) {
@@ -338,11 +340,13 @@ public class InvoiceServiceImpl implements InvoiceService {
     }
 
     String oldProofKey = invoice.getProofFileKey();
+    Instant rejectedProofSubmittedAt = invoice.getProofSubmittedAt();
     invoice.setStatus(InvoiceStatus.DEBT);
     invoice.setProofFileKey(null);
     invoice.setProofSubmittedAt(null);
 
     Invoice saved = invoiceRepository.saveAndFlush(invoice);
+    notificationService.notifyPaymentProofRejected(saved, rejectedProofSubmittedAt);
     schedulePostCommitDelete(oldProofKey);
 
     log.info(
@@ -442,6 +446,7 @@ public class InvoiceServiceImpl implements InvoiceService {
     }
 
     savedInvoice.setPaymentTransaction(savedTx);
+    notificationService.notifyPaymentConfirmed(savedInvoice, paymentMethod);
     log.info(
         "Confirmed {} payment for invoice {} with receipt {}",
         paymentMethod,

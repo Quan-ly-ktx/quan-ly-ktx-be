@@ -16,6 +16,8 @@ public interface ContractRenewalRepository extends JpaRepository<ContractRenewal
 
   List<ContractRenewal> findByContractIdOrderBySequenceNoAsc(UUID contractId);
 
+  List<ContractRenewal> findByContractIdOrderBySequenceNoDesc(UUID contractId);
+
   Optional<ContractRenewal> findFirstByContractIdOrderBySequenceNoDesc(UUID contractId);
 
   boolean existsByContractIdAndSequenceNo(UUID contractId, Integer sequenceNo);

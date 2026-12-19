@@ -55,6 +55,7 @@ class VehicleServiceImplTest {
   @Mock private VehicleChangeRequestRepository vehicleChangeRequestRepository;
   @Mock private VehicleRegistrationValidator vehicleRegistrationValidator;
   @Mock private VehicleEvidenceStorage vehicleEvidenceStorage;
+  @Mock private NotificationService notificationService;
 
   @InjectMocks private VehicleServiceImpl vehicleService;
 
@@ -246,6 +247,7 @@ class VehicleServiceImplTest {
     assertThat(res.status()).isEqualTo(VehicleStatus.REJECTED);
     assertThat(res.rejectionReason()).isEqualTo("Biển số mờ");
     assertThat(res.rejectedByStaffId()).isEqualTo(staff.getId());
+    verify(notificationService).notifyVehicleRegistrationRejected(vehicle, "Biển số mờ");
   }
 
   @Test

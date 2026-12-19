@@ -189,6 +189,29 @@ class OpenApiContractVerificationTest {
     assertThat(paths.has("/api/v1/admin/financial-reports/net-profit/export")).isTrue();
     assertThat(paths.get("/api/v1/admin/financial-reports/net-profit/export").has("get")).isTrue();
 
+    // Tenant Portal & System Notifications (Phase 5, Module 4.10: FR-25, FR-26, FR-27)
+    assertThat(paths.has("/api/v1/tenant/portal/room-card")).isTrue();
+    assertThat(paths.get("/api/v1/tenant/portal/room-card").has("get")).isTrue();
+    assertThat(paths.has("/api/v1/tenant/notifications")).isTrue();
+    assertThat(paths.get("/api/v1/tenant/notifications").has("get")).isTrue();
+    assertThat(paths.has("/api/v1/tenant/notifications/unread-count")).isTrue();
+    assertThat(paths.get("/api/v1/tenant/notifications/unread-count").has("get")).isTrue();
+    assertThat(paths.has("/api/v1/tenant/notifications/{id}/read")).isTrue();
+    assertThat(paths.get("/api/v1/tenant/notifications/{id}/read").has("patch")).isTrue();
+    assertThat(paths.has("/api/v1/tenant/notifications/read-all")).isTrue();
+    assertThat(paths.get("/api/v1/tenant/notifications/read-all").has("patch")).isTrue();
+
+    // FR-27 §2: No Admin/Manager compose or broadcast notification routes
+    assertThat(paths.has("/api/v1/admin/notifications")).isFalse();
+    assertThat(paths.has("/api/v1/admin/notifications/broadcast")).isFalse();
+    paths
+        .fieldNames()
+        .forEachRemaining(
+            pathName ->
+                assertThat(pathName)
+                    .as("Admin notification compose/broadcast path must not exist: %s", pathName)
+                    .doesNotContain("/admin/notification"));
+
     // Streaming endpoints must not expose injected HttpMethod as a client API parameter
     assertStreamingEndpointHasNoHttpMethodParam(
         paths,

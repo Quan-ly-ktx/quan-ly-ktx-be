@@ -68,7 +68,8 @@ class AppExceptionHandlerDataIntegrityTest {
         Arguments.of(
             "payment_transactions_receipt_code_key", InvoiceErrorCode.INVOICE_ALREADY_PAID),
         Arguments.of(
-            "uq_facility_expenses_salary_month", ExpenseErrorCode.SALARY_EXPENSE_ALREADY_EXISTS));
+            "uq_facility_expenses_salary_month", ExpenseErrorCode.SALARY_EXPENSE_ALREADY_EXISTS),
+        Arguments.of("uq_notifications_dedupe_key", WebErrorCode.CONFLICT));
   }
 
   @ParameterizedTest

@@ -40,17 +40,18 @@ import org.mockito.junit.jupiter.MockitoExtension;
 class InvoiceIssuanceServiceImplTest {
 
   @Mock private InvoiceRepository invoiceRepository;
+  @Mock private NotificationService notificationService;
 
   private InvoiceIssuanceServiceImpl createServiceAtDormLocalTime(
       int year, int month, int day, int hour, int minute) {
     Instant instant =
         ZonedDateTime.of(year, month, day, hour, minute, 0, 0, TimeConfig.DORM_ZONE).toInstant();
     return new InvoiceIssuanceServiceImpl(
-        invoiceRepository, Clock.fixed(instant, TimeConfig.DORM_ZONE));
+        invoiceRepository, notificationService, Clock.fixed(instant, TimeConfig.DORM_ZONE));
   }
 
   private InvoiceIssuanceServiceImpl createServiceWithClock(Clock clock) {
-    return new InvoiceIssuanceServiceImpl(invoiceRepository, clock);
+    return new InvoiceIssuanceServiceImpl(invoiceRepository, notificationService, clock);
   }
 
   private Contract activeContract() {
@@ -147,6 +148,7 @@ class InvoiceIssuanceServiceImplTest {
     assertThat(created.getProofSubmittedAt()).isNull();
 
     verify(invoiceRepository).saveAndFlush(any(Invoice.class));
+    verify(notificationService).notifyInvoiceIssued(created);
   }
 
   @Test
@@ -178,6 +180,7 @@ class InvoiceIssuanceServiceImplTest {
     assertThat(result.getStatus()).isEqualTo(InvoiceStatus.PAID);
     verify(invoiceRepository, never()).saveAndFlush(any());
     verify(invoiceRepository, never()).save(any());
+    verifyNoInteractions(notificationService);
   }
 
   @Test
@@ -236,7 +239,7 @@ class InvoiceIssuanceServiceImplTest {
                     validContract, validPeriod, new BigDecimal("1500000.50")))
         .isInstanceOf(IllegalArgumentException.class);
 
-    verifyNoInteractions(invoiceRepository);
+    verifyNoInteractions(invoiceRepository, notificationService);
   }
 
   @Test
@@ -260,7 +263,7 @@ class InvoiceIssuanceServiceImplTest {
     Optional<Invoice> result = service.issueRenewalCatchUpInvoiceIfEligible(contract, renewal);
 
     assertThat(result).isEmpty();
-    verifyNoInteractions(invoiceRepository);
+    verifyNoInteractions(invoiceRepository, notificationService);
   }
 
   @Test
@@ -342,6 +345,8 @@ class InvoiceIssuanceServiceImplTest {
     assertThat(day31Result.get().getAmount()).isEqualByComparingTo("1850000");
     assertThat(day31Result.get().getAmount().scale()).isZero();
     assertThat(day31Result.get().getInvoiceCode()).isEqualTo("INV-202701-HD-2026-0002");
+    verify(notificationService).notifyInvoiceIssued(decInvoice);
+    verify(notificationService).notifyInvoiceIssued(day31Result.get());
   }
 
   @Test
@@ -441,7 +446,7 @@ class InvoiceIssuanceServiceImplTest {
     assertThat(nov26Service.issueRenewalCatchUpInvoiceIfEligible(contract, invalidEndRenewal))
         .isEmpty();
 
-    verifyNoInteractions(invoiceRepository);
+    verifyNoInteractions(invoiceRepository, notificationService);
   }
 
   @Test
@@ -475,6 +480,6 @@ class InvoiceIssuanceServiceImplTest {
             () -> service.issueRenewalCatchUpInvoiceIfEligible(contract, renewalForOther))
         .isInstanceOf(IllegalArgumentException.class);
 
-    verifyNoInteractions(invoiceRepository);
+    verifyNoInteractions(invoiceRepository, notificationService);
   }
 }
