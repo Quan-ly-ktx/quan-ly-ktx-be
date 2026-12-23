@@ -22,7 +22,15 @@ public enum TicketErrorCode implements AppErrorCode {
   TENANT_ROOM_ACCESS_DENIED(
       "TICKET_403_ROOM",
       "Tenant không có quyền báo sự cố cho phòng hoặc giường này",
-      HttpStatus.FORBIDDEN);
+      HttpStatus.FORBIDDEN),
+  REPORT_IMAGE_SIZE_EXCEEDED(
+      "TICKET_400_IMAGE_SIZE",
+      "Dung lượng ảnh báo sự cố vượt quá giới hạn cho phép (tối đa 5MB)",
+      HttpStatus.BAD_REQUEST),
+  UNSUPPORTED_REPORT_IMAGE_FORMAT(
+      "TICKET_400_IMAGE_FORMAT",
+      "Định dạng ảnh báo sự cố không được hỗ trợ (chỉ chấp nhận JPG, JPEG, PNG, WEBP)",
+      HttpStatus.BAD_REQUEST);
 
   private final String errorCode;
   private final String message;

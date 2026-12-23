@@ -22,6 +22,7 @@ import com.uit.dormmanagement.enums.TicketStatus;
 import com.uit.dormmanagement.enums.UserRole;
 import com.uit.dormmanagement.enums.UserStatus;
 import com.uit.dormmanagement.exceptions.BaseAppException;
+import com.uit.dormmanagement.exceptions.error.SystemErrorCode;
 import com.uit.dormmanagement.exceptions.error.TicketErrorCode;
 import com.uit.dormmanagement.repositories.BedRepository;
 import com.uit.dormmanagement.repositories.ContractRepository;
@@ -31,23 +32,46 @@ import com.uit.dormmanagement.repositories.StaffProfileRepository;
 import com.uit.dormmanagement.repositories.TenantRepository;
 import com.uit.dormmanagement.repositories.TicketReplacementPartRepository;
 import com.uit.dormmanagement.services.NotificationService;
-import com.uit.dormmanagement.services.StorageService;
+import com.uit.dormmanagement.services.PrivateObjectStorage;
 import com.uit.dormmanagement.services.TicketCodeGenerator;
 import com.uit.dormmanagement.services.TicketService;
+import java.io.IOException;
 import java.time.Instant;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
+import org.springframework.http.MediaType;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.web.multipart.MultipartFile;
 
 @Slf4j
 @Service
 @RequiredArgsConstructor
 public class TicketServiceImpl implements TicketService {
+
+  private static final long MAX_REPORT_IMAGE_FILE_SIZE = 5L * 1024 * 1024;
+
+  private static final Map<String, String> EXTENSION_TO_MIME =
+      Map.of(
+          "jpg", MediaType.IMAGE_JPEG_VALUE,
+          "jpeg", MediaType.IMAGE_JPEG_VALUE,
+          "png", MediaType.IMAGE_PNG_VALUE,
+          "webp", "image/webp");
+
+  private static final Map<String, Set<String>> EXTENSION_TO_ALLOWED_DECLARED_MIMES =
+      Map.of(
+          "jpg", Set.of("image/jpeg", "image/pjpeg"),
+          "jpeg", Set.of("image/jpeg", "image/pjpeg"),
+          "png", Set.of("image/png"),
+          "webp", Set.of("image/webp"));
 
   private final MaintenanceTicketRepository ticketRepository;
   private final RoomRepository roomRepository;
@@ -58,7 +82,7 @@ public class TicketServiceImpl implements TicketService {
   private final TicketReplacementPartRepository replacementPartRepository;
   private final TicketCodeGenerator ticketCodeGenerator;
   private final NotificationService notificationService;
-  private final StorageService storageService;
+  private final PrivateObjectStorage privateObjectStorage;
 
   private record LockedTicketAggregate(MaintenanceTicket ticket) {}
 
@@ -188,7 +212,7 @@ public class TicketServiceImpl implements TicketService {
 
     String reportImageFileKey = request.getReportImageFileKey();
     if (reportImage != null && !reportImage.isEmpty()) {
-      reportImageFileKey = storageService.uploadFile(reportImage, "tickets");
+      reportImageFileKey = uploadReportImageToPrivateStorage(reportImage);
     }
 
     CreateTicketRequest adminRequest =
@@ -579,5 +603,115 @@ public class TicketServiceImpl implements TicketService {
         .createdAt(ticket.getCreatedAt())
         .updatedAt(ticket.getCreatedAt()) // No updatedAt field in entity
         .build();
+  }
+
+  private String uploadReportImageToPrivateStorage(MultipartFile file) {
+    if (file.getSize() > MAX_REPORT_IMAGE_FILE_SIZE) {
+      throw new BaseAppException(TicketErrorCode.REPORT_IMAGE_SIZE_EXCEEDED);
+    }
+
+    String extension = extractNormalizedExtension(file.getOriginalFilename());
+    String canonicalMime = EXTENSION_TO_MIME.get(extension);
+    if (canonicalMime == null) {
+      throw new BaseAppException(TicketErrorCode.UNSUPPORTED_REPORT_IMAGE_FORMAT);
+    }
+
+    String declaredMime = normalizeContentType(file.getContentType());
+    if (declaredMime != null
+        && !EXTENSION_TO_ALLOWED_DECLARED_MIMES.get(extension).contains(declaredMime)) {
+      throw new BaseAppException(TicketErrorCode.UNSUPPORTED_REPORT_IMAGE_FORMAT);
+    }
+
+    byte[] bytes;
+    try {
+      bytes = file.getBytes();
+    } catch (IOException ex) {
+      log.error("Failed to read ticket report image bytes", ex);
+      throw new BaseAppException(SystemErrorCode.INTERNAL_SERVER_ERROR);
+    }
+
+    if (bytes.length == 0 || bytes.length > MAX_REPORT_IMAGE_FILE_SIZE) {
+      throw new BaseAppException(TicketErrorCode.REPORT_IMAGE_SIZE_EXCEEDED);
+    }
+    if (!matchesMagicBytes(extension, bytes)) {
+      throw new BaseAppException(TicketErrorCode.UNSUPPORTED_REPORT_IMAGE_FORMAT);
+    }
+
+    String key = "tickets/" + UUID.randomUUID() + "." + extension;
+    privateObjectStorage.putObject(key, canonicalMime, bytes);
+    registerRollbackObjectCleanup(key);
+    return key;
+  }
+
+  private void registerRollbackObjectCleanup(String key) {
+    if (!TransactionSynchronizationManager.isSynchronizationActive()) {
+      return;
+    }
+    TransactionSynchronizationManager.registerSynchronization(
+        new TransactionSynchronization() {
+          @Override
+          public void afterCompletion(int status) {
+            if (status != STATUS_COMMITTED) {
+              try {
+                privateObjectStorage.deleteObject(key);
+              } catch (RuntimeException ex) {
+                log.warn("Failed to clean up rolled-back ticket image key={}", key, ex);
+              }
+            }
+          }
+        });
+  }
+
+  private static String extractNormalizedExtension(String filename) {
+    if (filename == null || filename.isBlank()) {
+      return "";
+    }
+    String cleanName = filename.trim();
+    int lastDot = cleanName.lastIndexOf('.');
+    if (lastDot < 0 || lastDot == cleanName.length() - 1) {
+      return "";
+    }
+    return cleanName.substring(lastDot + 1).toLowerCase(Locale.ROOT);
+  }
+
+  private static String normalizeContentType(String contentType) {
+    if (contentType == null || contentType.isBlank()) {
+      return null;
+    }
+    int semicolon = contentType.indexOf(';');
+    String base = semicolon >= 0 ? contentType.substring(0, semicolon) : contentType;
+    String normalized = base.trim().toLowerCase(Locale.ROOT);
+    return normalized.isEmpty() ? null : normalized;
+  }
+
+  private static boolean matchesMagicBytes(String extension, byte[] bytes) {
+    return switch (extension) {
+      case "jpg", "jpeg" ->
+          bytes.length >= 3
+              && (bytes[0] & 0xFF) == 0xFF
+              && (bytes[1] & 0xFF) == 0xD8
+              && (bytes[2] & 0xFF) == 0xFF;
+      case "png" ->
+          bytes.length >= 8
+              && (bytes[0] & 0xFF) == 0x89
+              && bytes[1] == 0x50
+              && bytes[2] == 0x4E
+              && bytes[3] == 0x47
+              && bytes[4] == 0x0D
+              && bytes[5] == 0x0A
+              && bytes[6] == 0x1A
+              && bytes[7] == 0x0A;
+      case "webp" ->
+          bytes.length >= 12
+              && bytes[0] == 'R'
+              && bytes[1] == 'I'
+              && bytes[2] == 'F'
+              && bytes[3] == 'F'
+              && bytes[8] == 'W'
+              && bytes[9] == 'E'
+              && bytes[10] == 'B'
+              && bytes[11] == 'P';
+      default -> false;
+    };
   }
 }
