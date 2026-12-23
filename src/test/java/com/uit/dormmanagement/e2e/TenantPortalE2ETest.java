@@ -216,7 +216,12 @@ class TenantPortalE2ETest {
 
     CreateRoomRequest createRoomRequest =
         new CreateRoomRequest(
-            "P.501", 5, RoomType.FOUR_BEDS, GenderPolicy.MALE, new BigDecimal("1500000"), List.of());
+            "P.501",
+            5,
+            RoomType.FOUR_BEDS,
+            GenderPolicy.MALE,
+            new BigDecimal("1500000"),
+            List.of());
     RoomDetailResponse room = roomService.createRoom(createRoomRequest);
 
     List<Bed> beds = bedRepository.findByRoomIdOrderByBedCodeAsc(room.id());
@@ -292,16 +297,21 @@ class TenantPortalE2ETest {
     testClock.setDormTime("2026-08-02T10:00:00+07:00");
     TenantRegisterVehicleRequest bikeReq1 =
         new TenantRegisterVehicleRequest(VehicleType.BICYCLE, null, "Thống Nhất", "Đen");
-    VehicleResponse pendingBike1 = vehicleService.registerVehicle(tenantAUserId, bikeReq1, null, null);
+    VehicleResponse pendingBike1 =
+        vehicleService.registerVehicle(tenantAUserId, bikeReq1, null, null);
     vehicleService.rejectVehicle(managerUser.getId(), pendingBike1.id(), "Ảnh đăng ký chưa rõ");
 
     PageResponse<TenantNotificationResponse> vehicleRejectNotis =
         notificationService.getMyNotifications(
-            tenantAUserId, false, NotificationEventType.VEHICLE_REGISTRATION_REJECTED, PageRequest.of(0, 10));
+            tenantAUserId,
+            false,
+            NotificationEventType.VEHICLE_REGISTRATION_REJECTED,
+            PageRequest.of(0, 10));
     assertThat(vehicleRejectNotis.getItems()).hasSize(1);
     assertThat(vehicleRejectNotis.getItems().get(0).body()).contains("Ảnh đăng ký chưa rõ");
 
-    VehicleResponse pendingBike2 = vehicleService.registerVehicle(tenantAUserId, bikeReq1, null, null);
+    VehicleResponse pendingBike2 =
+        vehicleService.registerVehicle(tenantAUserId, bikeReq1, null, null);
     IssueCardRequest cardReq = new IssueCardRequest("CARD-P5-001");
     VehicleResponse issuedBike =
         vehicleService.issueCard(managerUser.getId(), pendingBike2.id(), cardReq);
@@ -316,7 +326,10 @@ class TenantPortalE2ETest {
 
     PageResponse<TenantNotificationResponse> changeRejectNotis =
         notificationService.getMyNotifications(
-            tenantAUserId, false, NotificationEventType.VEHICLE_CHANGE_REJECTED, PageRequest.of(0, 10));
+            tenantAUserId,
+            false,
+            NotificationEventType.VEHICLE_CHANGE_REJECTED,
+            PageRequest.of(0, 10));
     assertThat(changeRejectNotis.getItems()).hasSize(1);
     assertThat(changeRejectNotis.getItems().get(0).body()).contains("Thiếu thông tin màu xe");
 
@@ -326,7 +339,10 @@ class TenantPortalE2ETest {
 
     PageResponse<TenantNotificationResponse> changeApproveNotis =
         notificationService.getMyNotifications(
-            tenantAUserId, false, NotificationEventType.VEHICLE_CHANGE_APPROVED, PageRequest.of(0, 10));
+            tenantAUserId,
+            false,
+            NotificationEventType.VEHICLE_CHANGE_APPROVED,
+            PageRequest.of(0, 10));
     assertThat(changeApproveNotis.getItems()).hasSize(1);
     assertThat(changeApproveNotis.getItems().get(0).body()).contains("CARD-P5-001");
 
@@ -351,7 +367,8 @@ class TenantPortalE2ETest {
     assertThat(overdueCardA.debtSummary().overdueAmount())
         .isEqualByComparingTo(new BigDecimal("1500000"));
 
-    // Proof submit -> reject #1 -> resubmit (new clock) -> reject #2 -> resubmit -> confirm transfer
+    // Proof submit -> reject #1 -> resubmit (new clock) -> reject #2 -> resubmit -> confirm
+    // transfer
     testClock.setDormTime("2026-08-06T10:00:00+07:00");
     MockMultipartFile pngProof1 =
         new MockMultipartFile("file", "bill1.png", "image/png", VALID_PNG_BYTES);
@@ -374,7 +391,10 @@ class TenantPortalE2ETest {
 
     PageResponse<TenantNotificationResponse> proofRejectNotis =
         notificationService.getMyNotifications(
-            tenantAUserId, false, NotificationEventType.PAYMENT_PROOF_REJECTED, PageRequest.of(0, 10));
+            tenantAUserId,
+            false,
+            NotificationEventType.PAYMENT_PROOF_REJECTED,
+            PageRequest.of(0, 10));
     assertThat(proofRejectNotis.getItems()).hasSize(2);
 
     testClock.setDormTime("2026-08-06T12:00:00+07:00");
@@ -420,7 +440,8 @@ class TenantPortalE2ETest {
     assertThat(violationNotis.getItems()).hasSize(1);
 
     UUID firstNotiAId = violationNotis.getItems().get(0).id();
-    TenantNotificationResponse markedOnce = notificationService.markAsRead(tenantAUserId, firstNotiAId);
+    TenantNotificationResponse markedOnce =
+        notificationService.markAsRead(tenantAUserId, firstNotiAId);
     assertThat(markedOnce.read()).isTrue();
     Instant firstReadAt = markedOnce.readAt();
     assertThat(firstReadAt).isNotNull();
@@ -493,7 +514,8 @@ class TenantPortalE2ETest {
     assertThat(cardBAfterACheckout.currentRoom().occupiedBeds()).isEqualTo(1);
     assertThat(cardBAfterACheckout.currentRoom().roommates()).isEmpty();
 
-    // FR-27 §4: Checked-out Tenant A still receives overdue reminder & payment confirmation for debt
+    // FR-27 §4: Checked-out Tenant A still receives overdue reminder & payment confirmation for
+    // debt
     testClock.setDormTime("2026-09-06T08:00:00+07:00");
     InvoiceReminderRunResponse postCheckoutOverdue =
         invoiceReminderService.generateDueAndOverdueReminders();
@@ -516,7 +538,8 @@ class TenantPortalE2ETest {
             tenantAUserId, false, NotificationEventType.PAYMENT_CONFIRMED, PageRequest.of(0, 10));
     assertThat(allConfirmedA.getItems()).hasSize(2);
 
-    MarkAllNotificationsReadResponse finalMarkAllA = notificationService.markAllAsRead(tenantAUserId);
+    MarkAllNotificationsReadResponse finalMarkAllA =
+        notificationService.markAllAsRead(tenantAUserId);
     assertThat(finalMarkAllA.updatedCount()).isGreaterThan(0L);
     assertThat(notificationService.getUnreadCount(tenantAUserId).unreadCount()).isZero();
   }

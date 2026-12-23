@@ -32,8 +32,7 @@ public final class StreamingResponseUtils {
         closeable.close();
       } catch (Exception ex) {
         log.debug(
-            "Ignoring error while closing streaming resource: {}",
-            ex.getClass().getSimpleName());
+            "Ignoring error while closing streaming resource: {}", ex.getClass().getSimpleName());
       }
     }
   }

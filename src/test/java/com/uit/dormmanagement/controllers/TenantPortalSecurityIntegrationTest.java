@@ -225,8 +225,7 @@ class TenantPortalSecurityIntegrationTest {
             "0911980003",
             ResidentStatus.CHECKED_OUT);
 
-    contractA =
-        createContract("HD-2026-9801", tenantA, bedG01, ContractStatus.ACTIVE, null);
+    contractA = createContract("HD-2026-9801", tenantA, bedG01, ContractStatus.ACTIVE, null);
     Contract contractB =
         createContract("HD-2026-9802", tenantB, bedG02, ContractStatus.ACTIVE, null);
     Contract contractC =
@@ -397,7 +396,8 @@ class TenantPortalSecurityIntegrationTest {
             .andExpect(jsonPath("$.data.currentRoom.occupiedBeds").value(2))
             .andExpect(jsonPath("$.data.currentRoom.bedId").value(bedG01.getId().toString()))
             .andExpect(jsonPath("$.data.currentRoom.bedCode").value("G01"))
-            .andExpect(jsonPath("$.data.currentRoom.contractId").value(contractA.getId().toString()))
+            .andExpect(
+                jsonPath("$.data.currentRoom.contractId").value(contractA.getId().toString()))
             .andExpect(jsonPath("$.data.currentRoom.contractCode").value("HD-2026-9801"))
             .andExpect(jsonPath("$.data.currentRoom.startDate").value("2026-09-01"))
             .andExpect(jsonPath("$.data.currentRoom.effectiveEndDate").value("2027-08-31"))
@@ -516,13 +516,22 @@ class TenantPortalSecurityIntegrationTest {
         .andExpect(jsonPath("$.data.totalElements").value(1))
         .andExpect(jsonPath("$.data.items[0].id").value(tenantCUnread1.getId().toString()));
 
-    // 2. GET /api/v1/tenant/notifications/unread-count -> 200 (count 2)
+    // 2. GET /api/v1/tenant/notifications/unread-count -> 200 (count 2, Long for main FE
+    // compatibility)
     mockMvc
         .perform(
             get("/api/v1/tenant/notifications/unread-count")
                 .header("Authorization", "Bearer " + tenantCToken))
         .andExpect(status().isOk())
-        .andExpect(jsonPath("$.data.unreadCount").value(2));
+        .andExpect(jsonPath("$.data").value(2));
+
+    // 2b. GET /api/v1/tenant/notifications/{id} -> 200 (detail preserved from main)
+    mockMvc
+        .perform(
+            get("/api/v1/tenant/notifications/{id}", tenantCUnread1.getId())
+                .header("Authorization", "Bearer " + tenantCToken))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.data.id").value(tenantCUnread1.getId().toString()));
 
     // 3. PATCH /api/v1/tenant/notifications/{id}/read -> 200 (and idempotent repeat)
     mockMvc
@@ -547,7 +556,7 @@ class TenantPortalSecurityIntegrationTest {
             get("/api/v1/tenant/notifications/unread-count")
                 .header("Authorization", "Bearer " + tenantCToken))
         .andExpect(status().isOk())
-        .andExpect(jsonPath("$.data.unreadCount").value(1));
+        .andExpect(jsonPath("$.data").value(1));
 
     // 4. PATCH /api/v1/tenant/notifications/read-all -> 200 (updatedCount 1 -> unreadCount 0)
     mockMvc
@@ -562,7 +571,7 @@ class TenantPortalSecurityIntegrationTest {
             get("/api/v1/tenant/notifications/unread-count")
                 .header("Authorization", "Bearer " + tenantCToken))
         .andExpect(status().isOk())
-        .andExpect(jsonPath("$.data.unreadCount").value(0));
+        .andExpect(jsonPath("$.data").value(0));
   }
 
   @Test

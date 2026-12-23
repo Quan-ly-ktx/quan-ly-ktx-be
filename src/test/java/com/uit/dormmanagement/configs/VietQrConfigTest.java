@@ -52,7 +52,8 @@ class VietQrConfigTest {
   }
 
   @Test
-  @DisplayName("Configured app.vietqr properties bind and build payload without logging sensitive values")
+  @DisplayName(
+      "Configured app.vietqr properties bind and build payload without logging sensitive values")
   void configuredProperties_shouldBindWithoutLoggingSensitiveValues() {
     String fakeAccountNumber = "88881111222233";
     String fakeAccountName = "KTX TEST ACCOUNT SECRET NAME";

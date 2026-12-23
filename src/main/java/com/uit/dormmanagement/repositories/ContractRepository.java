@@ -40,6 +40,9 @@ public interface ContractRepository extends JpaRepository<Contract, UUID> {
 
   boolean existsByTenantIdAndStatus(UUID tenantId, ContractStatus status);
 
+  Optional<Contract> findByTenantIdAndBedIdAndStatus(
+      UUID tenantId, UUID bedId, ContractStatus status);
+
   boolean existsByBedIdAndStatusIn(UUID bedId, Collection<ContractStatus> statuses);
 
   boolean existsByBed_Room_IdAndStatusIn(UUID roomId, Collection<ContractStatus> statuses);

@@ -109,8 +109,7 @@ public class InvoiceBatchServiceImpl implements InvoiceBatchService {
         // Each contract runs in its own REQUIRES_NEW sub-transaction so a concurrent duplicate
         // key race rolls back only that contract and never aborts the PostgreSQL session (25P02).
         ContractBatchOutcome outcome =
-            requiresNewTx.execute(
-                status -> processSingleContract(contractId, targetPeriod, today));
+            requiresNewTx.execute(status -> processSingleContract(contractId, targetPeriod, today));
         if (outcome == null || outcome.status() == OutcomeStatus.NOT_ELIGIBLE) {
           continue;
         }

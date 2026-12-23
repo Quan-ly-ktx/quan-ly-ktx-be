@@ -23,6 +23,8 @@ public interface NotificationService {
   PageResponse<TenantNotificationResponse> getMyNotifications(
       UUID tenantUserId, boolean unreadOnly, NotificationEventType eventType, Pageable pageable);
 
+  TenantNotificationResponse getNotificationById(UUID tenantUserId, UUID notificationId);
+
   UnreadNotificationCountResponse getUnreadCount(UUID tenantUserId);
 
   TenantNotificationResponse markAsRead(UUID tenantUserId, UUID notificationId);
@@ -53,4 +55,7 @@ public interface NotificationService {
 
   boolean createIfAbsent(
       Tenant tenant, NotificationEventType eventType, String title, String body, String dedupeKey);
+
+  void createNotification(
+      UUID tenantId, NotificationEventType eventType, String title, String body, String dedupeKey);
 }

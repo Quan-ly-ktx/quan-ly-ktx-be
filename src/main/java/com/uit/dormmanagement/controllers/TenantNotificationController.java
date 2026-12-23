@@ -4,7 +4,6 @@ import com.uit.dormmanagement.dtos.response.base.PageResponse;
 import com.uit.dormmanagement.dtos.response.base.SingleResponse;
 import com.uit.dormmanagement.dtos.response.notification.MarkAllNotificationsReadResponse;
 import com.uit.dormmanagement.dtos.response.notification.TenantNotificationResponse;
-import com.uit.dormmanagement.dtos.response.notification.UnreadNotificationCountResponse;
 import com.uit.dormmanagement.enums.NotificationEventType;
 import com.uit.dormmanagement.security.UserPrincipal;
 import com.uit.dormmanagement.services.NotificationService;
@@ -58,11 +57,22 @@ public class TenantNotificationController extends AbstractBaseController {
       description =
           "Retrieve unread notification count for the authenticated tenant bell badge (FR-27)")
   @GetMapping("/unread-count")
-  public ResponseEntity<SingleResponse<UnreadNotificationCountResponse>> getUnreadCount(
+  public ResponseEntity<SingleResponse<Long>> getUnreadCount(
       @AuthenticationPrincipal UserPrincipal principal) {
     UUID tenantUserId = principal != null ? principal.getId() : null;
-    UnreadNotificationCountResponse response = notificationService.getUnreadCount(tenantUserId);
-    return responseFactory.success(response, "Lấy số lượng thông báo chưa đọc thành công");
+    long unreadCount = notificationService.getUnreadCount(tenantUserId).unreadCount();
+    return responseFactory.success(unreadCount, "Lấy số lượng thông báo chưa đọc thành công");
+  }
+
+  @Operation(
+      summary = "Get notification detail",
+      description = "Retrieve a single notification owned by the authenticated tenant by ID")
+  @GetMapping("/{id}")
+  public ResponseEntity<SingleResponse<TenantNotificationResponse>> getNotificationById(
+      @AuthenticationPrincipal UserPrincipal principal, @PathVariable UUID id) {
+    UUID tenantUserId = principal != null ? principal.getId() : null;
+    TenantNotificationResponse response = notificationService.getNotificationById(tenantUserId, id);
+    return responseFactory.success(response, "Lấy chi tiết thông báo thành công");
   }
 
   @Operation(

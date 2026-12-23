@@ -126,4 +126,8 @@ public interface InvoiceRepository extends JpaRepository<Invoice, UUID> {
 
   @Query("SELECT i FROM Invoice i JOIN FETCH i.contract c JOIN FETCH c.tenant t WHERE i.id = :id")
   Optional<Invoice> findByIdWithContractAndTenant(@Param("id") UUID id);
+
+  @Query("SELECT i FROM Invoice i WHERE i.billingPeriod BETWEEN :fromDate AND :toDate")
+  List<Invoice> findByBillingPeriodBetween(
+      @Param("fromDate") LocalDate fromDate, @Param("toDate") LocalDate toDate);
 }

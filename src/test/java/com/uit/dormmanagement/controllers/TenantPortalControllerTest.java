@@ -179,7 +179,8 @@ class TenantPortalControllerTest {
             .getResponse()
             .getContentAsString();
 
-    JsonNode roommatesNode = jsonMapper.readTree(responseJson).path("data").path("currentRoom").path("roommates");
+    JsonNode roommatesNode =
+        jsonMapper.readTree(responseJson).path("data").path("currentRoom").path("roommates");
     assertThat(roommatesNode.isArray()).isTrue();
     assertThat(roommatesNode).hasSize(2);
     for (JsonNode roommate : roommatesNode) {

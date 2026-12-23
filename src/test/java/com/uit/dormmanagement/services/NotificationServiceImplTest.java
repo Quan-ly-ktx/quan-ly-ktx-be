@@ -166,7 +166,8 @@ class NotificationServiceImplTest {
         new BigDecimal("200000"),
         "Gây ồn sau 23h");
 
-    // Also cover INVOICE_DUE and INVOICE_OVERDUE via createIfAbsent so all 9 enum values are tested
+    // Also cover INVOICE_DUE, INVOICE_OVERDUE, and V2 TICKET_* events so all 13 enum values are
+    // tested
     assertThat(
             service.createIfAbsent(
                 activeTenant,
@@ -184,8 +185,35 @@ class NotificationServiceImplTest {
                 "INVOICE_OVERDUE:" + invoice.getId()))
         .isTrue();
 
+    when(tenantRepository.findById(activeTenant.getId())).thenReturn(Optional.of(activeTenant));
+    UUID ticketId = UUID.randomUUID();
+    service.createNotification(
+        activeTenant.getId(),
+        NotificationEventType.TICKET_CREATED,
+        "Đã tạo sự cố mới",
+        "Sự cố SC-001 đã được ghi nhận.",
+        "TICKET_CREATED_" + ticketId);
+    service.createNotification(
+        activeTenant.getId(),
+        NotificationEventType.TICKET_ASSIGNED,
+        "Sự cố đã được phân công",
+        "Sự cố SC-001 đã được phân công.",
+        "TICKET_ASSIGNED_" + ticketId);
+    service.createNotification(
+        activeTenant.getId(),
+        NotificationEventType.TICKET_STATUS_UPDATED,
+        "Cập nhật trạng thái sự cố",
+        "Sự cố SC-001 đang xử lý.",
+        "TICKET_STATUS_" + ticketId);
+    service.createNotification(
+        activeTenant.getId(),
+        NotificationEventType.TICKET_RESOLVED,
+        "Sự cố đã được giải quyết",
+        "Sự cố SC-001 đã hoàn tất.",
+        "TICKET_RESOLVED_" + ticketId);
+
     ArgumentCaptor<Notification> captor = ArgumentCaptor.forClass(Notification.class);
-    verify(notificationRepository, org.mockito.Mockito.times(12)).saveAndFlush(captor.capture());
+    verify(notificationRepository, org.mockito.Mockito.times(16)).saveAndFlush(captor.capture());
 
     List<Notification> saved = captor.getAllValues();
     assertThat(saved)

@@ -135,8 +135,7 @@ public class VietQrPayloadServiceImpl implements VietQrPayloadService {
   }
 
   private static String buildTransferContent(String configuredPrefix, String invoiceCode) {
-    String prefix =
-        isBlank(configuredPrefix) ? DEFAULT_TRANSFER_PREFIX : configuredPrefix.trim();
+    String prefix = isBlank(configuredPrefix) ? DEFAULT_TRANSFER_PREFIX : configuredPrefix.trim();
     String rawMemo = prefix + " " + invoiceCode.trim();
     String normalized = sanitizeAsciiMemo(rawMemo);
     return truncateUtf8Bytes(normalized, MAX_TRANSFER_CONTENT_BYTES).trim();

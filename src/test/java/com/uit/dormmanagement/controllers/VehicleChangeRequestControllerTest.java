@@ -125,7 +125,8 @@ class VehicleChangeRequestControllerTest {
 
     adminMockMvc =
         MockMvcBuilders.standaloneSetup(adminController)
-            .setCustomArgumentResolvers(principalResolver, new PageableHandlerMethodArgumentResolver())
+            .setCustomArgumentResolvers(
+                principalResolver, new PageableHandlerMethodArgumentResolver())
             .setControllerAdvice(new AppExceptionHandler(responseFactory))
             .build();
 
@@ -186,7 +187,8 @@ class VehicleChangeRequestControllerTest {
     when(vehicleChangeRequestService.getAdminRequests(any(), any(), any())).thenReturn(page);
 
     adminMockMvc
-        .perform(get("/api/v1/admin/vehicle-change-requests").param("page", "0").param("size", "10"))
+        .perform(
+            get("/api/v1/admin/vehicle-change-requests").param("page", "0").param("size", "10"))
         .andExpect(status().isOk())
         .andExpect(jsonPath("$.httpStatus").value(200))
         .andExpect(jsonPath("$.data.items[0].id").value(requestId.toString()));
@@ -244,8 +246,7 @@ class VehicleChangeRequestControllerTest {
         .thenReturn(new VehicleEvidenceContent(adminResource, "image/jpeg", data.length));
 
     adminMockMvc
-        .perform(
-            head("/api/v1/admin/vehicle-change-requests/{id}/evidence/front", requestId))
+        .perform(head("/api/v1/admin/vehicle-change-requests/{id}/evidence/front", requestId))
         .andExpect(status().isOk())
         .andExpect(header().string(HttpHeaders.CONTENT_TYPE, MediaType.IMAGE_JPEG_VALUE))
         .andExpect(header().string(HttpHeaders.CONTENT_LENGTH, String.valueOf(data.length)))
@@ -260,8 +261,7 @@ class VehicleChangeRequestControllerTest {
         .thenReturn(new VehicleEvidenceContent(tenantResource, "image/webp", data.length));
 
     tenantMockMvc
-        .perform(
-            head("/api/v1/tenant/vehicle-change-requests/{id}/evidence/back", requestId))
+        .perform(head("/api/v1/tenant/vehicle-change-requests/{id}/evidence/back", requestId))
         .andExpect(status().isOk())
         .andExpect(header().string(HttpHeaders.CONTENT_TYPE, "image/webp"))
         .andExpect(header().string(HttpHeaders.CONTENT_LENGTH, String.valueOf(data.length)))

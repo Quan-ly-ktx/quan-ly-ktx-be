@@ -280,7 +280,8 @@ class InvoiceRepositoryPostgresTest {
   }
 
   @Test
-  @DisplayName("findByIdForUpdate loads existing invoice with pessimistic write lock and empty when absent")
+  @DisplayName(
+      "findByIdForUpdate loads existing invoice with pessimistic write lock and empty when absent")
   void findByIdForUpdate_shouldLoadExistingOrEmpty() {
     assertThat(invoiceRepository.findByIdForUpdate(invDebtOverdue.getId()))
         .isPresent()
@@ -291,9 +292,11 @@ class InvoiceRepositoryPostgresTest {
   }
 
   @Test
-  @DisplayName("Tenant invoice queries isolate by tenant, order billingPeriod DESC then issuedAt DESC, and filter by status")
+  @DisplayName(
+      "Tenant invoice queries isolate by tenant, order billingPeriod DESC then issuedAt DESC, and filter by status")
   void tenantInvoiceQueries_shouldOrderAndFilterByStatus() {
-    // Insert a second invoice for the same billing period on liquidatedContract with an explicit earlier issued_at
+    // Insert a second invoice for the same billing period on liquidatedContract with an explicit
+    // earlier issued_at
     UUID olderSamePeriodId = UUID.randomUUID();
     jdbcTemplate.update(
         "INSERT INTO invoices(id, invoice_code, contract_id, billing_period, amount, due_on, status, issued_at) "
@@ -330,7 +333,8 @@ class InvoiceRepositoryPostgresTest {
   }
 
   @Test
-  @DisplayName("findInvoicesWithFilters supports 5-field search, status, billingPeriod, overdueOnly intersection, and paging")
+  @DisplayName(
+      "findInvoicesWithFilters supports 5-field search, status, billingPeriod, overdueOnly intersection, and paging")
   void findInvoicesWithFilters_shouldFilterSearchAndRespectOverdueRules() {
     LocalDate today = LocalDate.of(2026, 10, 5);
     PageRequest pageDesc =
@@ -436,7 +440,8 @@ class InvoiceRepositoryPostgresTest {
   }
 
   @Test
-  @DisplayName("findAllForSummary returns status, dueOn, and amount across all or single billingPeriod")
+  @DisplayName(
+      "findAllForSummary returns status, dueOn, and amount across all or single billingPeriod")
   void findAllForSummary_shouldReturnAllOrFilteredProjections() {
     List<InvoiceRepository.InvoiceSummaryProjection> allSummaries =
         invoiceRepository.findAllForSummary(null);
@@ -463,7 +468,8 @@ class InvoiceRepositoryPostgresTest {
   }
 
   @Test
-  @DisplayName("findActiveContractsCoveringBillingPeriod evaluates effective term across original and renewed bounds")
+  @DisplayName(
+      "findActiveContractsCoveringBillingPeriod evaluates effective term across original and renewed bounds")
   void findActiveContractsCoveringBillingPeriod_shouldRespectEffectiveTermAndOrder() {
     assertThat(
             contractRepository.findActiveContractsCoveringBillingPeriod(
@@ -507,7 +513,8 @@ class InvoiceRepositoryPostgresTest {
   }
 
   @Test
-  @DisplayName("findCoveringRenewalsOrderBySequenceDesc selects exact renewal covering billingPeriod")
+  @DisplayName(
+      "findCoveringRenewalsOrderBySequenceDesc selects exact renewal covering billingPeriod")
   void findCoveringRenewalsOrderBySequenceDesc_shouldSelectExactRenewalForPeriod() {
     assertThat(
             contractRenewalRepository.findCoveringRenewalsOrderBySequenceDesc(

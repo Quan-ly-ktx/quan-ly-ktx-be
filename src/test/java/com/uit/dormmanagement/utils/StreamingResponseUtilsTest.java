@@ -22,7 +22,8 @@ import org.springframework.http.ResponseEntity;
 class StreamingResponseUtilsTest {
 
   @Test
-  @DisplayName("ok with HEAD returns 200 with headers, null body, and closes AutoCloseable resource")
+  @DisplayName(
+      "ok with HEAD returns 200 with headers, null body, and closes AutoCloseable resource")
   void ok_withHead_shouldReturnHeadersEmptyBodyAndCloseResource() {
     TrackingAutoCloseableResource resource =
         new TrackingAutoCloseableResource("evidence".getBytes(StandardCharsets.UTF_8), false);
@@ -83,8 +84,7 @@ class StreamingResponseUtilsTest {
         new TrackingAutoCloseableResource(new byte[] {1, 2}, false);
     assertThatThrownBy(
             () ->
-                StreamingResponseUtils.ok(
-                    resource1, "not-a-valid-media-type", 2L, HttpMethod.GET))
+                StreamingResponseUtils.ok(resource1, "not-a-valid-media-type", 2L, HttpMethod.GET))
         .isInstanceOf(InvalidMediaTypeException.class);
     assertThat(resource1.closeCount.get()).isEqualTo(1);
 

@@ -103,8 +103,7 @@ class VietQrPayloadServiceImplTest {
   @Test
   @DisplayName("CRC-16/CCITT-FALSE matches standard 123456789 -> 29B1 test vector")
   void crc16CcittFalse_matchesStandardTestVector() {
-    assertThat(
-            computeCrc16CcittFalse("123456789".getBytes(StandardCharsets.UTF_8)))
+    assertThat(computeCrc16CcittFalse("123456789".getBytes(StandardCharsets.UTF_8)))
         .isEqualTo("29B1");
   }
 
@@ -154,7 +153,8 @@ class VietQrPayloadServiceImplTest {
   }
 
   @Test
-  @DisplayName("Normalizes Vietnamese diacritics in prefix/code and truncates memo within EMVCo TLV limit")
+  @DisplayName(
+      "Normalizes Vietnamese diacritics in prefix/code and truncates memo within EMVCo TLV limit")
   void buildForPayment_shouldNormalizeVietnameseAndTruncateMemo() {
     properties.setTransferPrefix("Đóng   Tiền@Phòng!!   Ký  Túc Xá");
     String longInvoiceCode =
