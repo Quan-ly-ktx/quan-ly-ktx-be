@@ -60,4 +60,9 @@ public interface NotificationRepository extends JpaRepository<Notification, UUID
   Optional<Notification> findByDedupeKey(String dedupeKey);
 
   boolean existsByDedupeKey(String dedupeKey);
+
+  Page<Notification> findByTenantIdOrderByCreatedAtDesc(UUID tenantId, Pageable pageable);
+
+  Page<Notification> findByTenantIdAndReadAtIsNullOrderByCreatedAtDesc(
+      UUID tenantId, Pageable pageable);
 }

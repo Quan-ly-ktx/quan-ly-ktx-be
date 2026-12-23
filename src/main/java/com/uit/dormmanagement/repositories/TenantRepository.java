@@ -40,6 +40,8 @@ public interface TenantRepository extends JpaRepository<Tenant, UUID> {
 
   List<Tenant> findByResidentStatus(ResidentStatus residentStatus);
 
+  long countByResidentStatus(ResidentStatus residentStatus);
+
   long countByTenantCodeStartingWith(String prefix);
 
   @Query(
@@ -56,28 +58,34 @@ public interface TenantRepository extends JpaRepository<Tenant, UUID> {
       value =
           """
           SELECT DISTINCT t FROM Tenant t
+          LEFT JOIN t.user u
           LEFT JOIN Contract c ON c.tenant.id = t.id AND c.status = 'ACTIVE'
-          WHERE (:roomId IS NULL OR c.bed.room.id = :roomId)
+          LEFT JOIN c.bed b
+          LEFT JOIN b.room r
+          WHERE (:roomId IS NULL OR r.id = :roomId)
             AND (:status IS NULL OR t.residentStatus = :status)
             AND (:search IS NULL OR :search = ''
                  OR LOWER(t.fullName) LIKE LOWER(CONCAT('%', :search, '%'))
                  OR LOWER(t.tenantCode) LIKE LOWER(CONCAT('%', :search, '%'))
                  OR LOWER(t.phone) LIKE LOWER(CONCAT('%', :search, '%'))
                  OR LOWER(t.idCardNumber) LIKE LOWER(CONCAT('%', :search, '%'))
-                 OR LOWER(t.user.email) LIKE LOWER(CONCAT('%', :search, '%')))
+                 OR LOWER(u.email) LIKE LOWER(CONCAT('%', :search, '%')))
           """,
       countQuery =
           """
           SELECT COUNT(DISTINCT t) FROM Tenant t
+          LEFT JOIN t.user u
           LEFT JOIN Contract c ON c.tenant.id = t.id AND c.status = 'ACTIVE'
-          WHERE (:roomId IS NULL OR c.bed.room.id = :roomId)
+          LEFT JOIN c.bed b
+          LEFT JOIN b.room r
+          WHERE (:roomId IS NULL OR r.id = :roomId)
             AND (:status IS NULL OR t.residentStatus = :status)
             AND (:search IS NULL OR :search = ''
                  OR LOWER(t.fullName) LIKE LOWER(CONCAT('%', :search, '%'))
                  OR LOWER(t.tenantCode) LIKE LOWER(CONCAT('%', :search, '%'))
                  OR LOWER(t.phone) LIKE LOWER(CONCAT('%', :search, '%'))
                  OR LOWER(t.idCardNumber) LIKE LOWER(CONCAT('%', :search, '%'))
-                 OR LOWER(t.user.email) LIKE LOWER(CONCAT('%', :search, '%')))
+                 OR LOWER(u.email) LIKE LOWER(CONCAT('%', :search, '%')))
           """)
   Page<Tenant> findActiveTenantsWithFilters(
       @Param("search") String search,

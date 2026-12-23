@@ -66,6 +66,20 @@ public class NotificationServiceImpl implements NotificationService {
 
   @Override
   @Transactional(readOnly = true)
+  public TenantNotificationResponse getNotificationById(UUID tenantUserId, UUID notificationId) {
+    Tenant tenant = resolveTenant(tenantUserId);
+    if (notificationId == null) {
+      throw new BaseAppException(NotificationErrorCode.NOTIFICATION_NOT_FOUND);
+    }
+    Notification notification =
+        notificationRepository
+            .findByIdAndTenantId(notificationId, tenant.getId())
+            .orElseThrow(() -> new BaseAppException(NotificationErrorCode.NOTIFICATION_NOT_FOUND));
+    return toResponse(notification);
+  }
+
+  @Override
+  @Transactional(readOnly = true)
   public UnreadNotificationCountResponse getUnreadCount(UUID tenantUserId) {
     Tenant tenant = resolveTenant(tenantUserId);
     long unreadCount = notificationRepository.countByTenantIdAndReadAtIsNull(tenant.getId());
@@ -311,6 +325,20 @@ public class NotificationServiceImpl implements NotificationService {
             .build();
     notificationRepository.saveAndFlush(notification);
     return true;
+  }
+
+  @Override
+  @Transactional
+  public void createNotification(
+      UUID tenantId, NotificationEventType eventType, String title, String body, String dedupeKey) {
+    if (tenantId == null) {
+      throw new BaseAppException(TenantErrorCode.TENANT_NOT_FOUND);
+    }
+    Tenant tenant =
+        tenantRepository
+            .findById(tenantId)
+            .orElseThrow(() -> new BaseAppException(TenantErrorCode.TENANT_NOT_FOUND));
+    createIfAbsent(tenant, eventType, title, body, dedupeKey);
   }
 
   public static String formatCurrency(BigDecimal amount) {
