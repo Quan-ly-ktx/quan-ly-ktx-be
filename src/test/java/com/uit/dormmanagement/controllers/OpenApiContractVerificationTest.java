@@ -196,6 +196,8 @@ class OpenApiContractVerificationTest {
     assertThat(paths.get("/api/v1/tenant/notifications").has("get")).isTrue();
     assertThat(paths.has("/api/v1/tenant/notifications/unread-count")).isTrue();
     assertThat(paths.get("/api/v1/tenant/notifications/unread-count").has("get")).isTrue();
+    assertThat(paths.has("/api/v1/tenant/notifications/{id}")).isTrue();
+    assertThat(paths.get("/api/v1/tenant/notifications/{id}").has("get")).isTrue();
     assertThat(paths.has("/api/v1/tenant/notifications/{id}/read")).isTrue();
     assertThat(paths.get("/api/v1/tenant/notifications/{id}/read").has("patch")).isTrue();
     assertThat(paths.has("/api/v1/tenant/notifications/read-all")).isTrue();

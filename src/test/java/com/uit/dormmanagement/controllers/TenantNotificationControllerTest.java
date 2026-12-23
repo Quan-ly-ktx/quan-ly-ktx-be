@@ -149,8 +149,7 @@ class TenantNotificationControllerTest {
 
     ArgumentCaptor<Pageable> defaultPageableCaptor = ArgumentCaptor.forClass(Pageable.class);
     verify(notificationService)
-        .getMyNotifications(
-            eq(tenantUserId), eq(false), isNull(), defaultPageableCaptor.capture());
+        .getMyNotifications(eq(tenantUserId), eq(false), isNull(), defaultPageableCaptor.capture());
     Pageable defaultPageable = defaultPageableCaptor.getValue();
     assertThat(defaultPageable.getPageNumber()).isEqualTo(0);
     assertThat(defaultPageable.getPageSize()).isEqualTo(20);
@@ -202,7 +201,7 @@ class TenantNotificationControllerTest {
   }
 
   @Test
-  @DisplayName("GET /api/v1/tenant/notifications/unread-count: returns unread count")
+  @DisplayName("GET /api/v1/tenant/notifications/unread-count: returns unread count as Long")
   void getUnreadCount_success_returnsCount() throws Exception {
     when(notificationService.getUnreadCount(tenantUserId))
         .thenReturn(UnreadNotificationCountResponse.builder().unreadCount(5L).build());
@@ -212,9 +211,27 @@ class TenantNotificationControllerTest {
         .andExpect(status().isOk())
         .andExpect(jsonPath("$.httpStatus").value(200))
         .andExpect(jsonPath("$.message").value("Lấy số lượng thông báo chưa đọc thành công"))
-        .andExpect(jsonPath("$.data.unreadCount").value(5));
+        .andExpect(jsonPath("$.data").value(5));
 
     verify(notificationService).getUnreadCount(tenantUserId);
+    verifyNoMoreInteractions(notificationService);
+  }
+
+  @Test
+  @DisplayName("GET /api/v1/tenant/notifications/{id}: returns notification detail")
+  void getNotificationById_success_returnsDetail() throws Exception {
+    when(notificationService.getNotificationById(tenantUserId, notificationId))
+        .thenReturn(unreadNotification);
+
+    mockMvc
+        .perform(get("/api/v1/tenant/notifications/{id}", notificationId))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.httpStatus").value(200))
+        .andExpect(jsonPath("$.message").value("Lấy chi tiết thông báo thành công"))
+        .andExpect(jsonPath("$.data.id").value(notificationId.toString()))
+        .andExpect(jsonPath("$.data.eventType").value("INVOICE_OVERDUE"));
+
+    verify(notificationService).getNotificationById(tenantUserId, notificationId);
     verifyNoMoreInteractions(notificationService);
   }
 
@@ -250,7 +267,8 @@ class TenantNotificationControllerTest {
         .andExpect(jsonPath("$.errorCode").value("NOTIFICATION_404"))
         .andExpect(
             jsonPath("$.message").value(NotificationErrorCode.NOTIFICATION_NOT_FOUND.getMessage()))
-        .andExpect(jsonPath("$.path").value("/api/v1/tenant/notifications/" + notificationId + "/read"));
+        .andExpect(
+            jsonPath("$.path").value("/api/v1/tenant/notifications/" + notificationId + "/read"));
 
     verify(notificationService).markAsRead(tenantUserId, notificationId);
     verifyNoMoreInteractions(notificationService);

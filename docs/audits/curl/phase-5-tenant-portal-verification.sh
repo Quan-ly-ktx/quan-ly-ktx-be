@@ -158,7 +158,7 @@ assert_eq "$LAST_STATUS" "200" "PATCH read-all"
 
 request_json "unread_after_all" "GET" "/api/v1/tenant/notifications/unread-count" "$TENANT_TOKEN"
 assert_eq "$LAST_STATUS" "200" "GET unread-count after read-all"
-UNREAD_AFTER="$(jq -r '.data.unreadCount' "$LAST_BODY")"
+UNREAD_AFTER="$(jq -r '.data' "$LAST_BODY")"
 assert_eq "$UNREAD_AFTER" "0" "unreadCount after read-all"
 
 echo "==> 9. Smoke-check reused Phase 2/3/4 Tenant endpoints"
