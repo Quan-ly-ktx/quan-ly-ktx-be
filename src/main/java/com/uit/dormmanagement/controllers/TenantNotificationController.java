@@ -71,8 +71,7 @@ public class TenantNotificationController extends AbstractBaseController {
   public ResponseEntity<SingleResponse<TenantNotificationResponse>> getNotificationById(
       @AuthenticationPrincipal UserPrincipal principal, @PathVariable UUID id) {
     UUID tenantUserId = principal != null ? principal.getId() : null;
-    TenantNotificationResponse response =
-        notificationService.getNotificationById(tenantUserId, id);
+    TenantNotificationResponse response = notificationService.getNotificationById(tenantUserId, id);
     return responseFactory.success(response, "Lấy chi tiết thông báo thành công");
   }
 

@@ -143,8 +143,7 @@ class InvoiceBatchServiceImplTest {
       "InvoiceBatchServiceImpl and issueMonthlyBatch must NOT declare outer @Transactional")
   void issueMonthlyBatch_mustNotHaveOuterTransactional() throws Exception {
     assertThat(InvoiceBatchServiceImpl.class.getAnnotation(Transactional.class)).isNull();
-    Method method =
-        InvoiceBatchServiceImpl.class.getMethod("issueMonthlyBatch", LocalDate.class);
+    Method method = InvoiceBatchServiceImpl.class.getMethod("issueMonthlyBatch", LocalDate.class);
     assertThat(method.getAnnotation(Transactional.class)).isNull();
   }
 
@@ -272,10 +271,7 @@ class InvoiceBatchServiceImplTest {
             ContractStatus.ACTIVE, targetPeriod))
         .thenReturn(
             List.of(
-                originalContract,
-                renewedContract,
-                concurrentLiquidated,
-                expiredNoCoveringRenewal));
+                originalContract, renewedContract, concurrentLiquidated, expiredNoCoveringRenewal));
 
     when(contractRepository.findById(originalContract.getId()))
         .thenReturn(Optional.of(originalContract));
@@ -371,7 +367,8 @@ class InvoiceBatchServiceImplTest {
     when(contractRepository.findActiveContractsCoveringBillingPeriod(ContractStatus.ACTIVE, period))
         .thenReturn(List.of(contract));
     when(contractRepository.findById(contract.getId())).thenReturn(Optional.of(contract));
-    when(contractRenewalRepository.findCoveringRenewalsOrderBySequenceDesc(contract.getId(), period))
+    when(contractRenewalRepository.findCoveringRenewalsOrderBySequenceDesc(
+            contract.getId(), period))
         .thenReturn(List.of());
     when(invoiceRepository.findByContractIdAndBillingPeriod(contract.getId(), period))
         .thenReturn(Optional.empty());
@@ -442,7 +439,8 @@ class InvoiceBatchServiceImplTest {
 
     // Contract 2 already exists in DB (clean pre-check skip)
     when(invoiceRepository.findByContractIdAndBillingPeriod(contract2.getId(), targetPeriod))
-        .thenReturn(Optional.of(buildIssuedInvoice(contract2, targetPeriod, new BigDecimal("1600000"))));
+        .thenReturn(
+            Optional.of(buildIssuedInvoice(contract2, targetPeriod, new BigDecimal("1600000"))));
 
     // Contract 3 hits invoices_invoice_code_key race? Let's test normal issuance for contract3 AND
     // invoices_invoice_code_key in another contract or test contract3 issuing cleanly

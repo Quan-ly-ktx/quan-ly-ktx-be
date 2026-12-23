@@ -443,8 +443,7 @@ class VehicleSecurityIntegrationTest {
   }
 
   @Test
-  @DisplayName(
-      "HEAD evidence endpoints enforce auth, RBAC, ownership, and missing evidence 404")
+  @DisplayName("HEAD evidence endpoints enforce auth, RBAC, ownership, and missing evidence 404")
   void evidence_headEnforcesAuthRbacOwnershipAndMissingSide() throws Exception {
     String tenant1Token = tokenFor(tenantUser1);
     String tenant2Token = tokenFor(tenantUser2);
@@ -522,9 +521,7 @@ class VehicleSecurityIntegrationTest {
         .andExpect(status().isNotFound());
     mockMvc
         .perform(
-            head(
-                    "/api/v1/admin/vehicle-change-requests/{id}/evidence/back",
-                    tenant1Request.getId())
+            head("/api/v1/admin/vehicle-change-requests/{id}/evidence/back", tenant1Request.getId())
                 .header("Authorization", "Bearer " + managerToken))
         .andExpect(status().isNotFound());
   }

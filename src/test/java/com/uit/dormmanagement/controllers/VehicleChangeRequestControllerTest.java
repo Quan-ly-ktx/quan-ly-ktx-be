@@ -246,8 +246,7 @@ class VehicleChangeRequestControllerTest {
         .thenReturn(new VehicleEvidenceContent(adminResource, "image/jpeg", data.length));
 
     adminMockMvc
-        .perform(
-            head("/api/v1/admin/vehicle-change-requests/{id}/evidence/front", requestId))
+        .perform(head("/api/v1/admin/vehicle-change-requests/{id}/evidence/front", requestId))
         .andExpect(status().isOk())
         .andExpect(header().string(HttpHeaders.CONTENT_TYPE, MediaType.IMAGE_JPEG_VALUE))
         .andExpect(header().string(HttpHeaders.CONTENT_LENGTH, String.valueOf(data.length)))
@@ -262,8 +261,7 @@ class VehicleChangeRequestControllerTest {
         .thenReturn(new VehicleEvidenceContent(tenantResource, "image/webp", data.length));
 
     tenantMockMvc
-        .perform(
-            head("/api/v1/tenant/vehicle-change-requests/{id}/evidence/back", requestId))
+        .perform(head("/api/v1/tenant/vehicle-change-requests/{id}/evidence/back", requestId))
         .andExpect(status().isOk())
         .andExpect(header().string(HttpHeaders.CONTENT_TYPE, "image/webp"))
         .andExpect(header().string(HttpHeaders.CONTENT_LENGTH, String.valueOf(data.length)))

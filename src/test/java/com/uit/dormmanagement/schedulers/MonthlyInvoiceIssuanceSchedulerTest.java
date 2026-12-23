@@ -37,8 +37,7 @@ class MonthlyInvoiceIssuanceSchedulerTest {
       "issueNextMonthInvoices: targets next month at 00:00 Asia/Ho_Chi_Minh UTC boundary and logs summary without PII")
   void issueNextMonthInvoices_usesDormZoneMidnightAndLogsCounts() {
     // 2026-10-24T17:00:00Z == 2026-10-25T00:00:00+07:00 -> next month = 2026-11-01
-    Clock oct25DormMidnight =
-        Clock.fixed(Instant.parse("2026-10-24T17:00:00Z"), ZoneOffset.UTC);
+    Clock oct25DormMidnight = Clock.fixed(Instant.parse("2026-10-24T17:00:00Z"), ZoneOffset.UTC);
     MonthlyInvoiceIssuanceScheduler scheduler =
         new MonthlyInvoiceIssuanceScheduler(invoiceBatchService, oct25DormMidnight);
 
@@ -87,8 +86,7 @@ class MonthlyInvoiceIssuanceSchedulerTest {
       "issueNextMonthInvoices: crosses year boundary cleanly on 2026-12-25 Asia/Ho_Chi_Minh")
   void issueNextMonthInvoices_crossesYearBoundary() {
     // 2026-12-24T17:00:00Z == 2026-12-25T00:00:00+07:00 -> next month = 2027-01-01
-    Clock dec25DormMidnight =
-        Clock.fixed(Instant.parse("2026-12-24T17:00:00Z"), ZoneOffset.UTC);
+    Clock dec25DormMidnight = Clock.fixed(Instant.parse("2026-12-24T17:00:00Z"), ZoneOffset.UTC);
     MonthlyInvoiceIssuanceScheduler scheduler =
         new MonthlyInvoiceIssuanceScheduler(invoiceBatchService, dec25DormMidnight);
 
@@ -110,8 +108,7 @@ class MonthlyInvoiceIssuanceSchedulerTest {
   }
 
   @Test
-  @DisplayName(
-      "issueNextMonthInvoices declares day-25 Asia/Ho_Chi_Minh cron and NO @Transactional")
+  @DisplayName("issueNextMonthInvoices declares day-25 Asia/Ho_Chi_Minh cron and NO @Transactional")
   void issueNextMonthInvoices_hasExpectedScheduleAndNoOuterTransactional() throws Exception {
     assertThat(MonthlyInvoiceIssuanceScheduler.class.getAnnotation(Transactional.class)).isNull();
 
