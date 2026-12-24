@@ -10,12 +10,14 @@ import com.uit.dormmanagement.enums.ResidentStatus;
 import com.uit.dormmanagement.enums.VehicleChangeRequestStatus;
 import com.uit.dormmanagement.enums.VehicleStatus;
 import com.uit.dormmanagement.exceptions.BaseAppException;
+import com.uit.dormmanagement.exceptions.DataIntegrityViolationClassifier;
 import com.uit.dormmanagement.exceptions.error.TenantErrorCode;
 import com.uit.dormmanagement.exceptions.error.VehicleErrorCode;
 import com.uit.dormmanagement.repositories.StaffProfileRepository;
 import com.uit.dormmanagement.repositories.TenantRepository;
 import com.uit.dormmanagement.repositories.VehicleChangeRequestRepository;
 import com.uit.dormmanagement.repositories.VehicleRepository;
+import com.uit.dormmanagement.services.NotificationService;
 import com.uit.dormmanagement.services.VehicleChangeRequestService;
 import com.uit.dormmanagement.services.VehicleEvidenceStorage;
 import com.uit.dormmanagement.services.VehicleRegistrationValidator;
@@ -42,6 +44,7 @@ public class VehicleChangeRequestServiceImpl implements VehicleChangeRequestServ
   private final StaffProfileRepository staffProfileRepository;
   private final VehicleRegistrationValidator vehicleRegistrationValidator;
   private final VehicleEvidenceStorage vehicleEvidenceStorage;
+  private final NotificationService notificationService;
 
   @Override
   @Transactional
@@ -124,8 +127,12 @@ public class VehicleChangeRequestServiceImpl implements VehicleChangeRequestServ
     } catch (Exception e) {
       if (frontKey != null) vehicleEvidenceStorage.delete(frontKey);
       if (backKey != null) vehicleEvidenceStorage.delete(backKey);
-      if (e instanceof DataIntegrityViolationException) {
-        throw new BaseAppException(VehicleErrorCode.VEHICLE_CHANGE_REQUEST_ALREADY_EXISTS);
+      if (e instanceof DataIntegrityViolationException dive) {
+        if (DataIntegrityViolationClassifier.matchesUniqueConstraint(
+            dive, "uq_vehicle_change_requests_pending_tenant")) {
+          throw new BaseAppException(VehicleErrorCode.VEHICLE_CHANGE_REQUEST_ALREADY_EXISTS);
+        }
+        throw dive;
       }
       if (e instanceof BaseAppException) {
         throw (BaseAppException) e;
@@ -271,6 +278,7 @@ public class VehicleChangeRequestServiceImpl implements VehicleChangeRequestServ
     request.setProcessedByStaff(staff);
     request.setProcessedAt(Instant.now());
     VehicleChangeRequest savedReq = vehicleChangeRequestRepository.saveAndFlush(request);
+    notificationService.notifyVehicleChangeApproved(savedReq, savedSuccessor);
 
     log.info(
         "Manager approved vehicle change request {}: old vehicle {} replaced by {}",
@@ -299,12 +307,14 @@ public class VehicleChangeRequestServiceImpl implements VehicleChangeRequestServ
       throw new BaseAppException(VehicleErrorCode.VEHICLE_CHANGE_REQUEST_NOT_PENDING);
     }
 
+    String cleanReason = reason != null ? reason.trim() : null;
     request.setStatus(VehicleChangeRequestStatus.REJECTED);
-    request.setRejectionReason(reason != null ? reason.trim() : null);
+    request.setRejectionReason(cleanReason);
     request.setProcessedByStaff(staff);
     request.setProcessedAt(Instant.now());
 
     VehicleChangeRequest saved = vehicleChangeRequestRepository.save(request);
+    notificationService.notifyVehicleChangeRejected(saved, cleanReason);
     log.info("Manager rejected vehicle change request: {}", requestId);
     return toResponse(saved);
   }

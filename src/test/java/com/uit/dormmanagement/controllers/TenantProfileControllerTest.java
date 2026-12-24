@@ -150,4 +150,33 @@ class TenantProfileControllerTest {
         .andExpect(status().isBadRequest())
         .andExpect(jsonPath("$.httpStatus").value(400));
   }
+
+  @Test
+  @DisplayName(
+      "PATCH /api/v1/tenant/profile: blank phone or permanentAddress returns 400 VALIDATION_FAILED")
+  void updateOwnContact_whenBlankRequiredFields_shouldReturn400() throws Exception {
+    TenantContactUpdateRequest blankAddressReq =
+        TenantContactUpdateRequest.builder().permanentAddress("   ").build();
+
+    mockMvc
+        .perform(
+            patch("/api/v1/tenant/profile")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(objectMapper.writeValueAsString(blankAddressReq)))
+        .andExpect(status().isBadRequest())
+        .andExpect(jsonPath("$.httpStatus").value(400))
+        .andExpect(jsonPath("$.errorCode").value("WEB_400_VAL"));
+
+    TenantContactUpdateRequest blankPhoneReq =
+        TenantContactUpdateRequest.builder().phone("").build();
+
+    mockMvc
+        .perform(
+            patch("/api/v1/tenant/profile")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(objectMapper.writeValueAsString(blankPhoneReq)))
+        .andExpect(status().isBadRequest())
+        .andExpect(jsonPath("$.httpStatus").value(400))
+        .andExpect(jsonPath("$.errorCode").value("WEB_400_VAL"));
+  }
 }

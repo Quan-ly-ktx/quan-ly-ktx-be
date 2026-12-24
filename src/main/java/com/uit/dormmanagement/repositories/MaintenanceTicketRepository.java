@@ -48,6 +48,19 @@ public interface MaintenanceTicketRepository extends JpaRepository<MaintenanceTi
 
   List<MaintenanceTicket> findByAssigneeStaffIdAndStatus(UUID assigneeStaffId, TicketStatus status);
 
+  @Query(
+      """
+      SELECT DISTINCT mt FROM MaintenanceTicket mt
+      LEFT JOIN FETCH mt.room r
+      LEFT JOIN FETCH mt.replacementParts rp
+      WHERE mt.status = com.uit.dormmanagement.enums.TicketStatus.COMPLETED
+        AND mt.resolvedAt >= :startInclusive
+        AND mt.resolvedAt < :endExclusive
+      ORDER BY mt.resolvedAt DESC, mt.ticketCode ASC
+      """)
+  List<MaintenanceTicket> findCompletedTicketsBetweenWithParts(
+      @Param("startInclusive") Instant startInclusive, @Param("endExclusive") Instant endExclusive);
+
   @org.springframework.data.jpa.repository.Lock(jakarta.persistence.LockModeType.PESSIMISTIC_WRITE)
   @Query("SELECT t FROM MaintenanceTicket t WHERE t.id = :id")
   Optional<MaintenanceTicket> findByIdForUpdate(@Param("id") UUID id);

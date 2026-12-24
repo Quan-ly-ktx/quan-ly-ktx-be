@@ -11,12 +11,14 @@ import com.uit.dormmanagement.enums.ResidentStatus;
 import com.uit.dormmanagement.enums.VehicleChangeRequestStatus;
 import com.uit.dormmanagement.enums.VehicleStatus;
 import com.uit.dormmanagement.exceptions.BaseAppException;
+import com.uit.dormmanagement.exceptions.DataIntegrityViolationClassifier;
 import com.uit.dormmanagement.exceptions.error.TenantErrorCode;
 import com.uit.dormmanagement.exceptions.error.VehicleErrorCode;
 import com.uit.dormmanagement.repositories.StaffProfileRepository;
 import com.uit.dormmanagement.repositories.TenantRepository;
 import com.uit.dormmanagement.repositories.VehicleChangeRequestRepository;
 import com.uit.dormmanagement.repositories.VehicleRepository;
+import com.uit.dormmanagement.services.NotificationService;
 import com.uit.dormmanagement.services.VehicleEvidenceStorage;
 import com.uit.dormmanagement.services.VehicleRegistrationValidator;
 import com.uit.dormmanagement.services.VehicleService;
@@ -43,6 +45,7 @@ public class VehicleServiceImpl implements VehicleService {
   private final VehicleChangeRequestRepository vehicleChangeRequestRepository;
   private final VehicleRegistrationValidator vehicleRegistrationValidator;
   private final VehicleEvidenceStorage vehicleEvidenceStorage;
+  private final NotificationService notificationService;
 
   @Override
   @Transactional(readOnly = true)
@@ -117,8 +120,12 @@ public class VehicleServiceImpl implements VehicleService {
     } catch (Exception e) {
       if (frontKey != null) vehicleEvidenceStorage.delete(frontKey);
       if (backKey != null) vehicleEvidenceStorage.delete(backKey);
-      if (e instanceof DataIntegrityViolationException) {
-        throw new BaseAppException(VehicleErrorCode.VEHICLE_QUOTA_EXCEEDED);
+      if (e instanceof DataIntegrityViolationException dive) {
+        if (DataIntegrityViolationClassifier.matchesUniqueConstraint(
+            dive, "uq_vehicles_tenant_active_quota")) {
+          throw new BaseAppException(VehicleErrorCode.VEHICLE_QUOTA_EXCEEDED);
+        }
+        throw dive;
       }
       if (e instanceof BaseAppException) {
         throw (BaseAppException) e;
@@ -166,7 +173,16 @@ public class VehicleServiceImpl implements VehicleService {
     vehicle.setCardCode(cleanCardCode);
     vehicle.setIssuedAt(Instant.now());
 
-    Vehicle saved = vehicleRepository.saveAndFlush(vehicle);
+    Vehicle saved;
+    try {
+      saved = vehicleRepository.saveAndFlush(vehicle);
+    } catch (DataIntegrityViolationException e) {
+      if (DataIntegrityViolationClassifier.matchesUniqueConstraint(
+          e, "uq_vehicles_issued_card_code")) {
+        throw new BaseAppException(VehicleErrorCode.CARD_CODE_DUPLICATED);
+      }
+      throw e;
+    }
     log.info("Issued card {} to vehicle {}", cleanCardCode, saved.getId());
     return toResponse(saved);
   }
@@ -194,12 +210,14 @@ public class VehicleServiceImpl implements VehicleService {
       staff = staffProfileRepository.findByUserId(managerUserId).orElse(null);
     }
 
+    String cleanReason = reason != null ? reason.trim() : null;
     vehicle.setStatus(VehicleStatus.REJECTED);
-    vehicle.setRejectionReason(reason != null ? reason.trim() : null);
+    vehicle.setRejectionReason(cleanReason);
     vehicle.setRejectedAt(Instant.now());
     vehicle.setRejectedByStaff(staff);
 
     Vehicle saved = vehicleRepository.save(vehicle);
+    notificationService.notifyVehicleRegistrationRejected(saved, cleanReason);
     log.info("Rejected vehicle registration: {}", saved.getId());
     return toResponse(saved);
   }
@@ -343,8 +361,12 @@ public class VehicleServiceImpl implements VehicleService {
     } catch (Exception e) {
       if (frontKey != null) vehicleEvidenceStorage.delete(frontKey);
       if (backKey != null) vehicleEvidenceStorage.delete(backKey);
-      if (e instanceof DataIntegrityViolationException) {
-        throw new BaseAppException(VehicleErrorCode.VEHICLE_QUOTA_EXCEEDED);
+      if (e instanceof DataIntegrityViolationException dive) {
+        if (DataIntegrityViolationClassifier.matchesUniqueConstraint(
+            dive, "uq_vehicles_tenant_active_quota")) {
+          throw new BaseAppException(VehicleErrorCode.VEHICLE_QUOTA_EXCEEDED);
+        }
+        throw dive;
       }
       if (e instanceof BaseAppException) {
         throw (BaseAppException) e;

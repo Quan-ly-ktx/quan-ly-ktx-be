@@ -1,19 +1,19 @@
 package com.uit.dormmanagement.controllers;
 
-import com.uit.dormmanagement.dtos.response.ResponseFactory;
 import com.uit.dormmanagement.dtos.response.base.PageResponse;
 import com.uit.dormmanagement.dtos.response.base.SingleResponse;
-import com.uit.dormmanagement.dtos.response.base.SuccessResponse;
-import com.uit.dormmanagement.dtos.response.notification.NotificationDetailResponse;
-import com.uit.dormmanagement.dtos.response.notification.NotificationSummaryResponse;
+import com.uit.dormmanagement.dtos.response.notification.MarkAllNotificationsReadResponse;
+import com.uit.dormmanagement.dtos.response.notification.TenantNotificationResponse;
+import com.uit.dormmanagement.enums.NotificationEventType;
 import com.uit.dormmanagement.security.UserPrincipal;
 import com.uit.dormmanagement.services.NotificationService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
-import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Sort;
+import org.springframework.data.web.PageableDefault;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
@@ -24,76 +24,78 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
-@Tag(name = "Notifications (Tenant)", description = "Notification endpoints for tenants")
+@Tag(
+    name = "Notifications (Tenant)",
+    description = "System-generated tenant notifications bell inbox (FR-27)")
 @RestController
 @RequestMapping("/api/v1/tenant/notifications")
+@PreAuthorize("hasRole('TENANT')")
 @RequiredArgsConstructor
-public class TenantNotificationController {
+public class TenantNotificationController extends AbstractBaseController {
 
   private final NotificationService notificationService;
-  private final ResponseFactory responseFactory;
 
   @Operation(
       summary = "Get my notifications",
-      description = "Retrieve paginated list of my notifications with optional unread-only filter")
-  @PreAuthorize("hasRole('TENANT')")
+      description =
+          "Retrieve paged system-generated notifications for the authenticated tenant with optional unreadOnly and eventType filters (FR-27)")
   @GetMapping
-  public ResponseEntity<SingleResponse<PageResponse<NotificationSummaryResponse>>>
-      getMyNotifications(
-          @AuthenticationPrincipal UserPrincipal principal,
-          Pageable pageable,
-          @RequestParam(required = false) Boolean unreadOnly) {
+  public ResponseEntity<SingleResponse<PageResponse<TenantNotificationResponse>>> getNotifications(
+      @AuthenticationPrincipal UserPrincipal principal,
+      @RequestParam(defaultValue = "false") boolean unreadOnly,
+      @RequestParam(required = false) NotificationEventType eventType,
+      @PageableDefault(size = 20, sort = "createdAt", direction = Sort.Direction.DESC)
+          Pageable pageable) {
     UUID tenantUserId = principal != null ? principal.getId() : null;
-    Page<NotificationSummaryResponse> page =
-        notificationService.getMyNotifications(tenantUserId, pageable, unreadOnly);
-    return responseFactory.successPage(page, "Lấy danh sách thông báo thành công");
+    PageResponse<TenantNotificationResponse> response =
+        notificationService.getMyNotifications(tenantUserId, unreadOnly, eventType, pageable);
+    return responseFactory.success(response, "Lấy danh sách thông báo thành công");
   }
 
   @Operation(
-      summary = "Get unread notification count",
-      description = "Get count of unread notifications for badge display")
-  @PreAuthorize("hasRole('TENANT')")
+      summary = "Get my unread notification count",
+      description =
+          "Retrieve unread notification count for the authenticated tenant bell badge (FR-27)")
   @GetMapping("/unread-count")
   public ResponseEntity<SingleResponse<Long>> getUnreadCount(
       @AuthenticationPrincipal UserPrincipal principal) {
     UUID tenantUserId = principal != null ? principal.getId() : null;
-    long count = notificationService.getUnreadCount(tenantUserId);
-    return responseFactory.success(count, "Lấy số lượng thông báo chưa đọc thành công");
+    long unreadCount = notificationService.getUnreadCount(tenantUserId).unreadCount();
+    return responseFactory.success(unreadCount, "Lấy số lượng thông báo chưa đọc thành công");
   }
 
   @Operation(
       summary = "Get notification detail",
-      description = "Retrieve notification details by ID")
-  @PreAuthorize("hasRole('TENANT')")
+      description = "Retrieve a single notification owned by the authenticated tenant by ID")
   @GetMapping("/{id}")
-  public ResponseEntity<SingleResponse<NotificationDetailResponse>> getNotificationById(
+  public ResponseEntity<SingleResponse<TenantNotificationResponse>> getNotificationById(
       @AuthenticationPrincipal UserPrincipal principal, @PathVariable UUID id) {
     UUID tenantUserId = principal != null ? principal.getId() : null;
-    NotificationDetailResponse response = notificationService.getNotificationById(tenantUserId, id);
+    TenantNotificationResponse response = notificationService.getNotificationById(tenantUserId, id);
     return responseFactory.success(response, "Lấy chi tiết thông báo thành công");
   }
 
   @Operation(
       summary = "Mark notification as read",
-      description = "Mark a single notification as read")
-  @PreAuthorize("hasRole('TENANT')")
+      description =
+          "Mark a single notification owned by the authenticated tenant as read; returns 404 NOTIFICATION_404 if missing or owned by another tenant (FR-27)")
   @PatchMapping("/{id}/read")
-  public ResponseEntity<SuccessResponse> markAsRead(
+  public ResponseEntity<SingleResponse<TenantNotificationResponse>> markAsRead(
       @AuthenticationPrincipal UserPrincipal principal, @PathVariable UUID id) {
     UUID tenantUserId = principal != null ? principal.getId() : null;
-    notificationService.markAsRead(tenantUserId, id);
-    return responseFactory.success("Đánh dấu đã đọc thành công");
+    TenantNotificationResponse response = notificationService.markAsRead(tenantUserId, id);
+    return responseFactory.success(response, "Đánh dấu thông báo đã đọc thành công");
   }
 
   @Operation(
       summary = "Mark all notifications as read",
-      description = "Mark all unread notifications as read")
-  @PreAuthorize("hasRole('TENANT')")
+      description =
+          "Atomically mark all unread notifications of the authenticated tenant as read (FR-27)")
   @PatchMapping("/read-all")
-  public ResponseEntity<SuccessResponse> markAllAsRead(
+  public ResponseEntity<SingleResponse<MarkAllNotificationsReadResponse>> markAllAsRead(
       @AuthenticationPrincipal UserPrincipal principal) {
     UUID tenantUserId = principal != null ? principal.getId() : null;
-    notificationService.markAllAsRead(tenantUserId);
-    return responseFactory.success("Đánh dấu tất cả đã đọc thành công");
+    MarkAllNotificationsReadResponse response = notificationService.markAllAsRead(tenantUserId);
+    return responseFactory.success(response, "Đánh dấu tất cả thông báo đã đọc thành công");
   }
 }

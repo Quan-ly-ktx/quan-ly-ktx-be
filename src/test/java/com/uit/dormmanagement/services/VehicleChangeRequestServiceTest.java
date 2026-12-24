@@ -3,6 +3,9 @@ package com.uit.dormmanagement.services;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import com.uit.dormmanagement.dtos.request.vehicle.CreateVehicleChangeRequest;
@@ -23,9 +26,11 @@ import com.uit.dormmanagement.repositories.TenantRepository;
 import com.uit.dormmanagement.repositories.VehicleChangeRequestRepository;
 import com.uit.dormmanagement.repositories.VehicleRepository;
 import com.uit.dormmanagement.services.impl.VehicleChangeRequestServiceImpl;
+import java.sql.SQLException;
 import java.time.Instant;
 import java.util.Optional;
 import java.util.UUID;
+import org.hibernate.exception.ConstraintViolationException;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -33,6 +38,7 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.mock.web.MockMultipartFile;
 
 @ExtendWith(MockitoExtension.class)
@@ -44,6 +50,7 @@ class VehicleChangeRequestServiceTest {
   @Mock private StaffProfileRepository staffProfileRepository;
   @Mock private VehicleRegistrationValidator vehicleRegistrationValidator;
   @Mock private VehicleEvidenceStorage vehicleEvidenceStorage;
+  @Mock private NotificationService notificationService;
 
   @InjectMocks private VehicleChangeRequestServiceImpl service;
 
@@ -185,6 +192,7 @@ class VehicleChangeRequestServiceTest {
     assertThat(request.getNewVehicle().getStatus()).isEqualTo(VehicleStatus.ISSUED);
     assertThat(request.getNewVehicle().getReplacedVehicle()).isEqualTo(currentVehicle);
     assertThat(currentVehicle.getReplacedByVehicle()).isEqualTo(request.getNewVehicle());
+    verify(notificationService).notifyVehicleChangeApproved(request, request.getNewVehicle());
   }
 
   @Test
@@ -222,5 +230,85 @@ class VehicleChangeRequestServiceTest {
     assertThat(res.rejectionReason()).isEqualTo("Hồ sơ không khớp");
     assertThat(res.processedByStaffId()).isEqualTo(staff.getId());
     assertThat(currentVehicle.getStatus()).isEqualTo(VehicleStatus.ISSUED); // unchanged!
+    verify(notificationService).notifyVehicleChangeRejected(request, "Hồ sơ không khớp");
+  }
+
+  @Test
+  @DisplayName(
+      "create: cleans up uploaded evidence on partial failure and classifies pending race vs CHECK")
+  void create_rollbackCleanupAndConstraintClassification() {
+    CreateVehicleChangeRequest dto =
+        CreateVehicleChangeRequest.builder()
+            .currentVehicleId(currentVehicleId)
+            .proposedVehicleType(VehicleType.MANUAL_MOTORCYCLE)
+            .proposedLicensePlate("59-X2 222.22")
+            .proposedBrand("Yamaha")
+            .proposedColor("Xanh")
+            .build();
+    MockMultipartFile front = new MockMultipartFile("front", "f.jpg", "image/jpeg", new byte[] {1});
+    MockMultipartFile back = new MockMultipartFile("back", "b.jpg", "image/jpeg", new byte[] {2});
+
+    when(tenantRepository.findByUserId(tenantUserId)).thenReturn(Optional.of(tenant));
+    when(vehicleRepository.findByIdForUpdate(currentVehicleId))
+        .thenReturn(Optional.of(currentVehicle));
+    when(vehicleChangeRequestRepository.existsByTenantIdAndStatus(
+            tenant.getId(), VehicleChangeRequestStatus.PENDING))
+        .thenReturn(false);
+    when(vehicleRegistrationValidator.validate(any(), any(), any(), any(), any(), any()))
+        .thenReturn(
+            new VehicleRegistrationValidator.ValidatedVehicleRegistration(
+                VehicleType.MANUAL_MOTORCYCLE, "59-X2 222.22", "Yamaha", "Xanh", front, back));
+
+    // Partial upload failure cleans up front
+    when(vehicleEvidenceStorage.store(any(UUID.class), eq("front"), eq(front)))
+        .thenReturn("vehicles/req/front-partial.jpg");
+    when(vehicleEvidenceStorage.store(any(UUID.class), eq("back"), eq(back)))
+        .thenThrow(new IllegalStateException("storage failed"));
+    assertThatThrownBy(() -> service.create(tenantUserId, dto, front, back))
+        .isInstanceOf(IllegalStateException.class);
+    verify(vehicleEvidenceStorage).delete("vehicles/req/front-partial.jpg");
+    verify(vehicleEvidenceStorage, never()).delete(null);
+
+    // Pending change request race -> VEHICLE_CHANGE_REQUEST_ALREADY_EXISTS + file cleanup
+    when(vehicleEvidenceStorage.store(any(UUID.class), eq("front"), eq(front)))
+        .thenReturn("vehicles/req/front-race.jpg");
+    when(vehicleEvidenceStorage.store(any(UUID.class), eq("back"), eq(back)))
+        .thenReturn("vehicles/req/back-race.jpg");
+    when(vehicleChangeRequestRepository.saveAndFlush(any(VehicleChangeRequest.class)))
+        .thenThrow(
+            new DataIntegrityViolationException(
+                "dup",
+                new ConstraintViolationException(
+                    "dup",
+                    new SQLException("dup", "23505"),
+                    "uq_vehicle_change_requests_pending_tenant")));
+
+    assertThatThrownBy(() -> service.create(tenantUserId, dto, front, back))
+        .isInstanceOf(BaseAppException.class)
+        .matches(
+            e ->
+                ((BaseAppException) e).getErrorCode()
+                    == VehicleErrorCode.VEHICLE_CHANGE_REQUEST_ALREADY_EXISTS);
+    verify(vehicleEvidenceStorage).delete("vehicles/req/front-race.jpg");
+    verify(vehicleEvidenceStorage).delete("vehicles/req/back-race.jpg");
+
+    // CHECK 23514 -> rethrows DataIntegrityViolationException + file cleanup
+    when(vehicleEvidenceStorage.store(any(UUID.class), eq("front"), eq(front)))
+        .thenReturn("vehicles/req/front-chk.jpg");
+    when(vehicleEvidenceStorage.store(any(UUID.class), eq("back"), eq(back)))
+        .thenReturn("vehicles/req/back-chk.jpg");
+    when(vehicleChangeRequestRepository.saveAndFlush(any(VehicleChangeRequest.class)))
+        .thenThrow(
+            new DataIntegrityViolationException(
+                "check",
+                new ConstraintViolationException(
+                    "check",
+                    new SQLException("check", "23514"),
+                    "ck_vehicle_change_requests_proposed_motor")));
+
+    assertThatThrownBy(() -> service.create(tenantUserId, dto, front, back))
+        .isInstanceOf(DataIntegrityViolationException.class);
+    verify(vehicleEvidenceStorage).delete("vehicles/req/front-chk.jpg");
+    verify(vehicleEvidenceStorage).delete("vehicles/req/back-chk.jpg");
   }
 }

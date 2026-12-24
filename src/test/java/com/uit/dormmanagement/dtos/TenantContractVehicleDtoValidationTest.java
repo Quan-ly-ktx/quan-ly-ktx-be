@@ -2,11 +2,13 @@ package com.uit.dormmanagement.dtos;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.uit.dormmanagement.dtos.request.contract.CheckoutContractRequest;
 import com.uit.dormmanagement.dtos.request.contract.RenewContractRequest;
 import com.uit.dormmanagement.dtos.request.onboarding.OnboardingRequest;
 import com.uit.dormmanagement.dtos.request.vehicle.CreateVehicleAdminRequest;
 import com.uit.dormmanagement.dtos.request.vehicle.IssueCardRequest;
 import com.uit.dormmanagement.dtos.request.vehicle.TenantRegisterVehicleRequest;
+import com.uit.dormmanagement.enums.BedStatus;
 import com.uit.dormmanagement.enums.GenderPolicy;
 import jakarta.validation.ConstraintViolation;
 import jakarta.validation.Validation;
@@ -200,6 +202,41 @@ class TenantContractVehicleDtoValidationTest {
   }
 
   @Test
+  @DisplayName(
+      "CheckoutContractRequest should require bedStatusAfterCheckout and handoverConfirmed=true")
+  void checkoutContractRequest_validationRules() {
+    assertThat(
+            validator.validate(
+                CheckoutContractRequest.builder()
+                    .bedStatusAfterCheckout(BedStatus.AVAILABLE)
+                    .handoverConfirmed(true)
+                    .build()))
+        .isEmpty();
+    assertThat(
+            validator.validate(
+                CheckoutContractRequest.builder()
+                    .bedStatusAfterCheckout(BedStatus.MAINTENANCE)
+                    .handoverConfirmed(true)
+                    .build()))
+        .isEmpty();
+
+    var missingFields = validator.validate(CheckoutContractRequest.builder().build());
+    assertThat(missingFields)
+        .anyMatch(v -> v.getPropertyPath().toString().equals("bedStatusAfterCheckout"));
+    assertThat(missingFields)
+        .anyMatch(v -> v.getPropertyPath().toString().equals("handoverConfirmed"));
+
+    var falseHandover =
+        validator.validate(
+            CheckoutContractRequest.builder()
+                .bedStatusAfterCheckout(BedStatus.AVAILABLE)
+                .handoverConfirmed(false)
+                .build());
+    assertThat(falseHandover)
+        .anyMatch(v -> v.getPropertyPath().toString().equals("handoverConfirmed"));
+  }
+
+  @Test
   @DisplayName("ManagerUpdateTenantRequest should pass when all fields are valid")
   void managerUpdateTenantRequest_whenValid_shouldPassValidation() {
     com.uit.dormmanagement.dtos.request.tenant.ManagerUpdateTenantRequest req =
@@ -260,5 +297,66 @@ class TenantContractVehicleDtoValidationTest {
     Set<ConstraintViolation<com.uit.dormmanagement.dtos.request.tenant.TenantContactUpdateRequest>>
         violations = validator.validate(req);
     assertThat(violations).anyMatch(v -> v.getPropertyPath().toString().equals("phone"));
+  }
+
+  @Test
+  @DisplayName(
+      "ManagerUpdateTenantRequest retains null optional identity fields and rejects supplied blanks")
+  void managerUpdateTenantRequest_optionalIdentityBlankVsNull() {
+    var nullIdentityReq =
+        com.uit.dormmanagement.dtos.request.tenant.ManagerUpdateTenantRequest.builder()
+            .fullName("Nguyễn Văn A")
+            .idCardNumber(null)
+            .email(null)
+            .phone("0912345678")
+            .permanentAddress("123 Hà Nội")
+            .emergencyContactName("   ")
+            .emergencyContactPhone("   ")
+            .build();
+    assertThat(validator.validate(nullIdentityReq)).isEmpty();
+
+    var blankIdentityReq =
+        com.uit.dormmanagement.dtos.request.tenant.ManagerUpdateTenantRequest.builder()
+            .fullName("Nguyễn Văn A")
+            .idCardNumber("   ")
+            .email("")
+            .phone("0912345678")
+            .permanentAddress("123 Hà Nội")
+            .build();
+    var blankViolations = validator.validate(blankIdentityReq);
+    assertThat(blankViolations)
+        .anyMatch(v -> v.getPropertyPath().toString().equals("idCardNumber"));
+    assertThat(blankViolations).anyMatch(v -> v.getPropertyPath().toString().equals("email"));
+
+    var whitespaceEmailReq =
+        com.uit.dormmanagement.dtos.request.tenant.ManagerUpdateTenantRequest.builder()
+            .fullName("Nguyễn Văn A")
+            .email("   ")
+            .phone("0912345678")
+            .permanentAddress("123 Hà Nội")
+            .build();
+    assertThat(validator.validate(whitespaceEmailReq))
+        .anyMatch(v -> v.getPropertyPath().toString().equals("email"));
+  }
+
+  @Test
+  @DisplayName(
+      "TenantContactUpdateRequest rejects blank phone/address and permits blank emergency fields")
+  void tenantContactUpdateRequest_blankValidation() {
+    var blankRequiredReq =
+        com.uit.dormmanagement.dtos.request.tenant.TenantContactUpdateRequest.builder()
+            .phone("")
+            .permanentAddress("   ")
+            .build();
+    var violations = validator.validate(blankRequiredReq);
+    assertThat(violations).anyMatch(v -> v.getPropertyPath().toString().equals("phone"));
+    assertThat(violations).anyMatch(v -> v.getPropertyPath().toString().equals("permanentAddress"));
+
+    var blankOptionalClearReq =
+        com.uit.dormmanagement.dtos.request.tenant.TenantContactUpdateRequest.builder()
+            .emergencyContactName("")
+            .emergencyContactPhone("   ")
+            .build();
+    assertThat(validator.validate(blankOptionalClearReq)).isEmpty();
   }
 }

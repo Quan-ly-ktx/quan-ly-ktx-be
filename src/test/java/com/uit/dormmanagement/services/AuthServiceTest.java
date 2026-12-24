@@ -10,6 +10,10 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import ch.qos.logback.classic.Level;
+import ch.qos.logback.classic.Logger;
+import ch.qos.logback.classic.spi.ILoggingEvent;
+import ch.qos.logback.core.read.ListAppender;
 import com.uit.dormmanagement.dtos.request.auth.ChangePasswordRequest;
 import com.uit.dormmanagement.dtos.request.auth.LoginRequest;
 import com.uit.dormmanagement.dtos.request.auth.PasswordRecoveryRequest;
@@ -34,6 +38,7 @@ import com.uit.dormmanagement.security.JwtService;
 import com.uit.dormmanagement.security.TokenPayload;
 import com.uit.dormmanagement.services.impl.AuthServiceImpl;
 import java.time.Instant;
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
@@ -43,6 +48,7 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.slf4j.LoggerFactory;
 import org.springframework.security.crypto.password.PasswordEncoder;
 
 @ExtendWith(MockitoExtension.class)
@@ -464,5 +470,40 @@ class AuthServiceTest {
     authService.resetPassword(request);
 
     verify(passwordRecoveryService).reset("reset-token", "NewPass@123", "NewPass@123");
+  }
+
+  @Test
+  @DisplayName("login logs should mask raw CCCD and full email")
+  void loginLogs_shouldMaskRawCccdAndEmail() {
+    String rawCccd = "079203001187";
+    String rawEmail = "unknown.staff@dorm.vn";
+
+    Logger logger = (Logger) LoggerFactory.getLogger(AuthServiceImpl.class);
+    Level previousLevel = logger.getLevel();
+    ListAppender<ILoggingEvent> appender = new ListAppender<>();
+    appender.start();
+    logger.addAppender(appender);
+    logger.setLevel(Level.WARN);
+
+    try {
+      when(loginAttemptService.isLocked(rawCccd)).thenReturn(false);
+      when(userRepository.findByEmail(rawCccd)).thenReturn(Optional.empty());
+      when(tenantRepository.findByIdCardNumber(rawCccd)).thenReturn(Optional.empty());
+      assertThatThrownBy(() -> authService.login(new LoginRequest(rawCccd, "Password@123")))
+          .isInstanceOf(BaseAppException.class);
+
+      when(loginAttemptService.isLocked(rawEmail)).thenReturn(true);
+      assertThatThrownBy(() -> authService.login(new LoginRequest(rawEmail, "Password@123")))
+          .isInstanceOf(BaseAppException.class);
+
+      List<String> messages =
+          appender.list.stream().map(ILoggingEvent::getFormattedMessage).toList();
+      assertThat(messages).anySatisfy(msg -> assertThat(msg).contains("***187"));
+      assertThat(messages).anySatisfy(msg -> assertThat(msg).contains("u***@dorm.vn"));
+      assertThat(messages).noneMatch(msg -> msg.contains(rawCccd) || msg.contains(rawEmail));
+    } finally {
+      logger.detachAppender(appender);
+      logger.setLevel(previousLevel);
+    }
   }
 }

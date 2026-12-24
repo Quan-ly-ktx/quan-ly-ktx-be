@@ -13,7 +13,9 @@ public record ManagerUpdateTenantRequest(
     @Pattern(regexp = "^[0-9]{12}$", message = "Số CCCD phải có đúng 12 chữ số")
         String idCardNumber,
     GenderPolicy gender,
-    @Email(message = "Email không đúng định dạng") String email,
+    @Email(message = "Email không đúng định dạng")
+        @Pattern(regexp = "(?s).*\\S.*", message = "Email không được để trống khi cung cấp")
+        String email,
     @NotBlank(message = "Số điện thoại không được để trống")
         @Pattern(regexp = "^(0|\\+84)[0-9]{9}$", message = "Số điện thoại không đúng định dạng")
         String phone,
@@ -21,6 +23,6 @@ public record ManagerUpdateTenantRequest(
     LocalDate dateOfBirth,
     String emergencyContactName,
     @Pattern(
-            regexp = "^$|^(0|\\+84)[0-9]{9}$",
+            regexp = "^\\s*$|^(0|\\+84)[0-9]{9}$",
             message = "Số điện thoại liên hệ khẩn cấp không đúng định dạng")
         String emergencyContactPhone) {}
