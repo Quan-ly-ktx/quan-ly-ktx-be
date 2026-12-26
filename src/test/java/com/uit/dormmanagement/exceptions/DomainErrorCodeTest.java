@@ -7,7 +7,9 @@ import com.uit.dormmanagement.exceptions.error.ExpenseErrorCode;
 import com.uit.dormmanagement.exceptions.error.InvoiceErrorCode;
 import com.uit.dormmanagement.exceptions.error.NotificationErrorCode;
 import com.uit.dormmanagement.exceptions.error.TenantErrorCode;
+import com.uit.dormmanagement.exceptions.error.TicketErrorCode;
 import com.uit.dormmanagement.exceptions.error.VehicleErrorCode;
+import com.uit.dormmanagement.exceptions.error.ViolationErrorCode;
 import com.uit.dormmanagement.exceptions.error.WebErrorCode;
 import java.util.Arrays;
 import org.junit.jupiter.api.DisplayName;
@@ -264,6 +266,94 @@ class DomainErrorCodeTest {
 
     for (NotificationErrorCode code : NotificationErrorCode.values()) {
       assertThat(code.getErrorCode()).isNotBlank().startsWith("NOTIFICATION_");
+      assertThat(code.getMessage()).isNotBlank();
+      assertThat(code.getHttpStatus()).isNotNull();
+    }
+  }
+
+  @Test
+  @DisplayName("ticketErrorCode_shouldHaveAllRequiredCodesAndNonBlankFields")
+  void ticketErrorCode_shouldHaveAllRequiredCodesAndNonBlankFields() {
+    assertThat(TicketErrorCode.values()).hasSize(11);
+
+    assertThat(TicketErrorCode.TICKET_NOT_FOUND.getErrorCode()).isEqualTo("TICKET_404");
+    assertThat(TicketErrorCode.TICKET_NOT_FOUND.getHttpStatus()).isEqualTo(HttpStatus.NOT_FOUND);
+    assertThat(TicketErrorCode.TICKET_CODE_DUPLICATED.getErrorCode()).isEqualTo("TICKET_409");
+    assertThat(TicketErrorCode.TICKET_CODE_DUPLICATED.getHttpStatus())
+        .isEqualTo(HttpStatus.CONFLICT);
+    assertThat(TicketErrorCode.TICKET_INVALID_STATUS_TRANSITION.getErrorCode())
+        .isEqualTo("TICKET_409_STATUS");
+    assertThat(TicketErrorCode.TICKET_INVALID_STATUS_TRANSITION.getHttpStatus())
+        .isEqualTo(HttpStatus.CONFLICT);
+    assertThat(TicketErrorCode.TICKET_DEADLINE_PASSED.getErrorCode())
+        .isEqualTo("TICKET_400_DEADLINE");
+    assertThat(TicketErrorCode.TICKET_DEADLINE_PASSED.getHttpStatus())
+        .isEqualTo(HttpStatus.BAD_REQUEST);
+    assertThat(TicketErrorCode.INVALID_ASSIGNEE.getErrorCode()).isEqualTo("TICKET_400_ASSIGNEE");
+    assertThat(TicketErrorCode.INVALID_ASSIGNEE.getHttpStatus()).isEqualTo(HttpStatus.BAD_REQUEST);
+    assertThat(TicketErrorCode.REPORTER_NOT_FOUND.getErrorCode()).isEqualTo("TICKET_404_REPORTER");
+    assertThat(TicketErrorCode.REPORTER_NOT_FOUND.getHttpStatus()).isEqualTo(HttpStatus.NOT_FOUND);
+    assertThat(TicketErrorCode.ROOM_NOT_FOUND.getErrorCode()).isEqualTo("TICKET_404_ROOM");
+    assertThat(TicketErrorCode.ROOM_NOT_FOUND.getHttpStatus()).isEqualTo(HttpStatus.NOT_FOUND);
+    assertThat(TicketErrorCode.BED_NOT_FOUND.getErrorCode()).isEqualTo("TICKET_404_BED");
+    assertThat(TicketErrorCode.BED_NOT_FOUND.getHttpStatus()).isEqualTo(HttpStatus.NOT_FOUND);
+    assertThat(TicketErrorCode.TENANT_ROOM_ACCESS_DENIED.getErrorCode())
+        .isEqualTo("TICKET_403_ROOM");
+    assertThat(TicketErrorCode.TENANT_ROOM_ACCESS_DENIED.getHttpStatus())
+        .isEqualTo(HttpStatus.FORBIDDEN);
+    assertThat(TicketErrorCode.REPORT_IMAGE_SIZE_EXCEEDED.getErrorCode())
+        .isEqualTo("TICKET_400_IMAGE_SIZE");
+    assertThat(TicketErrorCode.REPORT_IMAGE_SIZE_EXCEEDED.getHttpStatus())
+        .isEqualTo(HttpStatus.BAD_REQUEST);
+    assertThat(TicketErrorCode.UNSUPPORTED_REPORT_IMAGE_FORMAT.getErrorCode())
+        .isEqualTo("TICKET_400_IMAGE_FORMAT");
+    assertThat(TicketErrorCode.UNSUPPORTED_REPORT_IMAGE_FORMAT.getHttpStatus())
+        .isEqualTo(HttpStatus.BAD_REQUEST);
+
+    assertThat(Arrays.stream(TicketErrorCode.values()).map(TicketErrorCode::getErrorCode).toList())
+        .doesNotHaveDuplicates();
+
+    for (TicketErrorCode code : TicketErrorCode.values()) {
+      assertThat(code.getErrorCode()).isNotBlank().startsWith("TICKET_");
+      assertThat(code.getMessage()).isNotBlank();
+      assertThat(code.getHttpStatus()).isNotNull();
+    }
+  }
+
+  @Test
+  @DisplayName("violationErrorCode_shouldHaveAllRequiredCodesAndNonBlankFields")
+  void violationErrorCode_shouldHaveAllRequiredCodesAndNonBlankFields() {
+    assertThat(ViolationErrorCode.values()).hasSize(6);
+
+    assertThat(ViolationErrorCode.VIOLATION_NOT_FOUND.getErrorCode()).isEqualTo("VIOLATION_404");
+    assertThat(ViolationErrorCode.VIOLATION_NOT_FOUND.getHttpStatus())
+        .isEqualTo(HttpStatus.NOT_FOUND);
+    assertThat(ViolationErrorCode.VIOLATION_CODE_DUPLICATED.getErrorCode())
+        .isEqualTo("VIOLATION_409");
+    assertThat(ViolationErrorCode.VIOLATION_CODE_DUPLICATED.getHttpStatus())
+        .isEqualTo(HttpStatus.CONFLICT);
+    assertThat(ViolationErrorCode.TENANT_NOT_FOUND.getErrorCode())
+        .isEqualTo("VIOLATION_404_TENANT");
+    assertThat(ViolationErrorCode.TENANT_NOT_FOUND.getHttpStatus()).isEqualTo(HttpStatus.NOT_FOUND);
+    assertThat(ViolationErrorCode.STAFF_NOT_FOUND.getErrorCode()).isEqualTo("VIOLATION_404_STAFF");
+    assertThat(ViolationErrorCode.STAFF_NOT_FOUND.getHttpStatus()).isEqualTo(HttpStatus.NOT_FOUND);
+    assertThat(ViolationErrorCode.INVALID_VIOLATION_LEVEL.getErrorCode())
+        .isEqualTo("VIOLATION_400_LEVEL");
+    assertThat(ViolationErrorCode.INVALID_VIOLATION_LEVEL.getHttpStatus())
+        .isEqualTo(HttpStatus.BAD_REQUEST);
+    assertThat(ViolationErrorCode.VIOLATION_HAS_PAYMENT.getErrorCode())
+        .isEqualTo("VIOLATION_409_PAYMENT");
+    assertThat(ViolationErrorCode.VIOLATION_HAS_PAYMENT.getHttpStatus())
+        .isEqualTo(HttpStatus.CONFLICT);
+
+    assertThat(
+            Arrays.stream(ViolationErrorCode.values())
+                .map(ViolationErrorCode::getErrorCode)
+                .toList())
+        .doesNotHaveDuplicates();
+
+    for (ViolationErrorCode code : ViolationErrorCode.values()) {
+      assertThat(code.getErrorCode()).isNotBlank().startsWith("VIOLATION_");
       assertThat(code.getMessage()).isNotBlank();
       assertThat(code.getHttpStatus()).isNotNull();
     }
