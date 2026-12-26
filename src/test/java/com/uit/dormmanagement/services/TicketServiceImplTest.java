@@ -580,9 +580,14 @@ class TicketServiceImplTest {
             .reportImageFileKey("tickets/fallback.png")
             .build();
 
-    // No file -> keeps request key
+    // No file or empty MockMultipartFile -> keeps request key and skips storage upload
     TicketDetailResponse noFileRes = service.createTenantTicket(tenantUserId, request, null);
     assertThat(noFileRes.getReportImageFileKey()).isEqualTo("tickets/fallback.png");
+    MockMultipartFile emptyFile =
+        new MockMultipartFile("reportImage", "empty.png", "image/png", new byte[0]);
+    TicketDetailResponse emptyFileRes =
+        service.createTenantTicket(tenantUserId, request, emptyFile);
+    assertThat(emptyFileRes.getReportImageFileKey()).isEqualTo("tickets/fallback.png");
     verifyNoInteractions(privateObjectStorage);
 
     // JPEG file
@@ -643,6 +648,18 @@ class TicketServiceImplTest {
     when(oversized.isEmpty()).thenReturn(false);
     when(oversized.getSize()).thenReturn(5L * 1024 * 1024 + 1);
     assertThatThrownBy(() -> service.createTenantTicket(tenantUserId, request, oversized))
+        .isInstanceOf(BaseAppException.class)
+        .extracting("errorCode")
+        .isEqualTo(TicketErrorCode.REPORT_IMAGE_SIZE_EXCEEDED);
+
+    // Zero-byte payload (non-empty metadata, but getBytes() returns empty array)
+    MultipartFile zeroBytePayload = mock(MultipartFile.class);
+    when(zeroBytePayload.isEmpty()).thenReturn(false);
+    when(zeroBytePayload.getSize()).thenReturn(1L);
+    when(zeroBytePayload.getOriginalFilename()).thenReturn("zero.png");
+    when(zeroBytePayload.getContentType()).thenReturn("image/png");
+    when(zeroBytePayload.getBytes()).thenReturn(new byte[0]);
+    assertThatThrownBy(() -> service.createTenantTicket(tenantUserId, request, zeroBytePayload))
         .isInstanceOf(BaseAppException.class)
         .extracting("errorCode")
         .isEqualTo(TicketErrorCode.REPORT_IMAGE_SIZE_EXCEEDED);

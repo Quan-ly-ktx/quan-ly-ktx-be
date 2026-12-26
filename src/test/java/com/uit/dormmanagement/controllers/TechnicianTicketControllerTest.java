@@ -258,6 +258,25 @@ class TechnicianTicketControllerTest {
         .andExpect(jsonPath("$.items['parts[0].name']").exists())
         .andExpect(jsonPath("$.items['parts[0].quantity']").exists())
         .andExpect(jsonPath("$.items['parts[0].unitPrice']").exists());
+
+    // Invalid nested part: null unitPrice
+    String nullUnitPricePayload =
+        """
+        {
+          "resolutionNotes": "Đã sửa",
+          "parts": [
+            { "name": "Công tắc", "quantity": 1, "unitPrice": null }
+          ]
+        }
+        """;
+    mockMvc
+        .perform(
+            patch("/api/v1/technician/tickets/{id}/complete", ticketId)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(nullUnitPricePayload))
+        .andExpect(status().isBadRequest())
+        .andExpect(jsonPath("$.errorCode").value("WEB_400_VAL"))
+        .andExpect(jsonPath("$.items['parts[0].unitPrice']").exists());
   }
 
   @Test

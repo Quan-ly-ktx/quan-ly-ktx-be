@@ -51,6 +51,9 @@ import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
+import org.apache.poi.ss.usermodel.Cell;
+import org.apache.poi.ss.usermodel.Font;
+import org.apache.poi.ss.usermodel.Row;
 import org.apache.poi.ss.usermodel.Sheet;
 import org.apache.poi.ss.usermodel.Workbook;
 import org.apache.poi.xssf.usermodel.XSSFWorkbook;
@@ -375,11 +378,20 @@ class ReportServiceImplTest {
     assertThat(report.getTopViolators().getFirst().getViolationCount()).isEqualTo(3L);
     assertThat(report.getTopViolators().getFirst().getTotalFine()).isEqualByComparingTo("150000");
 
-    // Null dates default
-    when(violationRepository.findByOccurredOnBetween(any(), any())).thenReturn(List.of());
+    // Null dates default -> falls back to [6 months ago day 1 .. today] (7 monthly buckets)
+    LocalDate expectedDefaultFrom = LocalDate.now().minusMonths(6).withDayOfMonth(1);
+    LocalDate expectedDefaultTo = LocalDate.now();
+    when(violationRepository.findByOccurredOnBetween(expectedDefaultFrom, expectedDefaultTo))
+        .thenReturn(List.of());
     ViolationReportResponse emptyReport = service.getViolationReport(null, null);
     assertThat(emptyReport.getTotalViolations()).isZero();
     assertThat(emptyReport.getTopViolators()).isEmpty();
+    assertThat(emptyReport.getByMonth()).hasSize(7);
+    assertThat(emptyReport.getByMonth().getFirst().getMonth())
+        .isEqualTo(YearMonth.from(expectedDefaultFrom).toString());
+    assertThat(emptyReport.getByMonth().getLast().getMonth())
+        .isEqualTo(YearMonth.from(expectedDefaultTo).toString());
+    verify(violationRepository).findByOccurredOnBetween(expectedDefaultFrom, expectedDefaultTo);
   }
 
   @Test
@@ -451,6 +463,31 @@ class ReportServiceImplTest {
     assertThat(report.getCompletedTickets()).isEqualTo(1L);
     assertThat(report.getOverdueTickets()).isEqualTo(2L);
     assertThat(report.getAverageResolutionTimeHours()).isEqualTo(4.0);
+    assertThat(report.getByCategory())
+        .extracting(
+            TicketReportResponse.TicketByCategoryItem::getCategory,
+            TicketReportResponse.TicketByCategoryItem::getCount)
+        .containsExactlyInAnyOrder(
+            org.assertj.core.groups.Tuple.tuple(TicketCategory.ELECTRIC, 2L),
+            org.assertj.core.groups.Tuple.tuple(TicketCategory.WATER, 1L),
+            org.assertj.core.groups.Tuple.tuple(TicketCategory.INTERNET, 1L));
+    assertThat(report.getByPriority())
+        .extracting(
+            TicketReportResponse.TicketByPriorityItem::getPriority,
+            TicketReportResponse.TicketByPriorityItem::getCount)
+        .containsExactlyInAnyOrder(
+            org.assertj.core.groups.Tuple.tuple(TicketPriority.URGENT, 1L),
+            org.assertj.core.groups.Tuple.tuple(TicketPriority.HIGH, 2L),
+            org.assertj.core.groups.Tuple.tuple(TicketPriority.NORMAL, 1L));
+    assertThat(report.getByStatus())
+        .extracting(
+            TicketReportResponse.TicketByStatusItem::getStatus,
+            TicketReportResponse.TicketByStatusItem::getCount)
+        .containsExactlyInAnyOrder(
+            org.assertj.core.groups.Tuple.tuple(TicketStatus.UNASSIGNED, 1L),
+            org.assertj.core.groups.Tuple.tuple(TicketStatus.ASSIGNED, 1L),
+            org.assertj.core.groups.Tuple.tuple(TicketStatus.IN_PROGRESS, 1L),
+            org.assertj.core.groups.Tuple.tuple(TicketStatus.COMPLETED, 1L));
     assertThat(report.getByMonth()).extracting("month").containsExactly("2026-11", "2026-12");
     assertThat(report.getTechnicianWorkload()).hasSize(2);
     assertThat(report.getTechnicianWorkload().getFirst().getStaffName()).isEqualTo("Tech A");
@@ -460,11 +497,20 @@ class ReportServiceImplTest {
     assertThat(report.getTechnicianWorkload().get(1).getStaffName()).isEqualTo("Tech B");
     assertThat(report.getTechnicianWorkload().get(1).getCompletionRate()).isEqualTo(100.0);
 
-    // Null dates & empty tickets
-    when(ticketRepository.findByCreatedAtBetween(any(), any())).thenReturn(List.of());
+    // Null dates & empty tickets -> falls back to [6 months ago day 1 .. today]
+    LocalDate expectedDefaultFrom = LocalDate.now().minusMonths(6).withDayOfMonth(1);
+    LocalDate expectedDefaultTo = LocalDate.now();
+    Instant expectedFromInstant = expectedDefaultFrom.atStartOfDay(zone).toInstant();
+    Instant expectedToInstant = expectedDefaultTo.atTime(23, 59, 59).atZone(zone).toInstant();
+    when(ticketRepository.findByCreatedAtBetween(expectedFromInstant, expectedToInstant))
+        .thenReturn(List.of());
     TicketReportResponse emptyReport = service.getTicketReport(null, null);
     assertThat(emptyReport.getTotalTickets()).isZero();
     assertThat(emptyReport.getAverageResolutionTimeHours()).isEqualTo(0.0);
+    assertThat(emptyReport.getByMonth()).hasSize(7);
+    assertThat(emptyReport.getByMonth().getFirst().getMonth())
+        .isEqualTo(YearMonth.from(expectedDefaultFrom).toString());
+    verify(ticketRepository).findByCreatedAtBetween(expectedFromInstant, expectedToInstant);
   }
 
   @Test
@@ -516,9 +562,20 @@ class ReportServiceImplTest {
             .originalMonthlyRent(new BigDecimal("1000000"))
             .status(ContractStatus.ACTIVE)
             .build();
+    Contract nullEndDateContract =
+        Contract.builder()
+            .id(UUID.randomUUID())
+            .tenant(active1)
+            .bed(null)
+            .originalEndOn(null)
+            .originalMonthlyRent(new BigDecimal("1000000"))
+            .status(ContractStatus.ACTIVE)
+            .build();
 
     when(contractRepository.findByStatus(ContractStatus.ACTIVE))
-        .thenReturn(List.of(expIn20Days, expIn3Days, expIn45Days, alreadyExpiredNoBed));
+        .thenReturn(
+            List.of(
+                expIn20Days, expIn3Days, expIn45Days, alreadyExpiredNoBed, nullEndDateContract));
 
     TenantReportResponse report = service.getTenantReport();
 
@@ -601,10 +658,90 @@ class ReportServiceImplTest {
       try (Workbook wb = new XSSFWorkbook(new ByteArrayInputStream(bytes))) {
         Sheet sheet = wb.getSheet(type.name());
         assertThat(sheet).as("Expected sheet %s", type.name()).isNotNull();
-        assertThat(sheet.getRow(0)).isNotNull();
-        assertThat(sheet.getRow(1)).isNotNull();
+        Row header = sheet.getRow(0);
+        Row firstData = sheet.getRow(1);
+        assertThat(header).isNotNull();
+        assertThat(firstData).isNotNull();
+
+        // Verify bold font on all header cells
+        for (int i = 0; i < header.getLastCellNum(); i++) {
+          Cell cell = header.getCell(i);
+          Font font = wb.getFontAt(cell.getCellStyle().getFontIndex());
+          assertThat(font.getBold())
+              .as("Header cell %d in sheet %s should be bold", i, type.name())
+              .isTrue();
+        }
+
+        switch (type) {
+          case DASHBOARD -> {
+            assertThat(rowStringValues(header)).containsExactly("Metric", "Value");
+            assertThat(firstData.getCell(0).getStringCellValue()).isEqualTo("Total Tenants");
+            assertThat(firstData.getCell(1).getStringCellValue()).isEqualTo("1");
+            assertThat(sheet.getRow(12).getCell(0).getStringCellValue())
+                .isEqualTo("Occupancy Rate (%)");
+            assertThat(sheet.getRow(12).getCell(1).getStringCellValue()).isEqualTo("100.0");
+          }
+          case OCCUPANCY -> {
+            assertThat(rowStringValues(header))
+                .containsExactly(
+                    "Floor",
+                    "Total Rooms",
+                    "Total Beds",
+                    "Occupied Beds",
+                    "Vacant Beds",
+                    "Occupancy Rate (%)");
+            assertThat((int) firstData.getCell(0).getNumericCellValue()).isEqualTo(1);
+            assertThat((long) firstData.getCell(1).getNumericCellValue()).isEqualTo(1L);
+            assertThat((long) firstData.getCell(2).getNumericCellValue()).isEqualTo(4L);
+            assertThat((long) firstData.getCell(3).getNumericCellValue()).isEqualTo(1L);
+            assertThat(firstData.getCell(5).getNumericCellValue()).isEqualTo(25.0);
+          }
+          case REVENUE -> {
+            assertThat(rowStringValues(header))
+                .containsExactly(
+                    "Month",
+                    "Total Amount",
+                    "Collected Amount",
+                    "Outstanding Amount",
+                    "Invoice Count");
+            assertThat(firstData.getCell(0).getStringCellValue()).isEqualTo("2026-12");
+            assertThat(firstData.getCell(1).getStringCellValue()).isEqualTo("1500000");
+            assertThat(firstData.getCell(2).getStringCellValue()).isEqualTo("1500000");
+            assertThat(firstData.getCell(3).getStringCellValue()).isEqualTo("0");
+            assertThat((long) firstData.getCell(4).getNumericCellValue()).isEqualTo(1L);
+          }
+          case VIOLATIONS -> {
+            assertThat(rowStringValues(header)).containsExactly("Month", "Count", "Total Fine");
+            assertThat(firstData.getCell(0).getStringCellValue()).isEqualTo("2026-12");
+            assertThat((long) firstData.getCell(1).getNumericCellValue()).isEqualTo(1L);
+            assertThat(firstData.getCell(2).getStringCellValue()).isEqualTo("50000");
+          }
+          case TICKETS -> {
+            assertThat(rowStringValues(header))
+                .containsExactly("Month", "Created", "Completed", "Overdue");
+            assertThat(firstData.getCell(0).getStringCellValue()).isEqualTo("2026-12");
+            assertThat((long) firstData.getCell(1).getNumericCellValue()).isEqualTo(1L);
+            assertThat((long) firstData.getCell(2).getNumericCellValue()).isEqualTo(1L);
+            assertThat((long) firstData.getCell(3).getNumericCellValue()).isEqualTo(0L);
+          }
+          case TENANTS -> {
+            assertThat(rowStringValues(header))
+                .containsExactly("Floor", "Tenant Count", "Average Monthly Rent");
+            assertThat((int) firstData.getCell(0).getNumericCellValue()).isEqualTo(1);
+            assertThat((long) firstData.getCell(1).getNumericCellValue()).isEqualTo(1L);
+            assertThat(firstData.getCell(2).getStringCellValue()).isEqualTo("1500000.00");
+          }
+        }
       }
     }
+  }
+
+  private List<String> rowStringValues(Row row) {
+    List<String> values = new ArrayList<>();
+    for (int i = 0; i < row.getLastCellNum(); i++) {
+      values.add(row.getCell(i).getStringCellValue());
+    }
+    return values;
   }
 
   @Test
