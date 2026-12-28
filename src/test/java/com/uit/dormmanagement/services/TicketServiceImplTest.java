@@ -19,6 +19,7 @@ import com.uit.dormmanagement.dtos.request.ticket.CreateTenantTicketRequest;
 import com.uit.dormmanagement.dtos.request.ticket.CreateTicketRequest;
 import com.uit.dormmanagement.dtos.request.ticket.UpdateTicketRequest;
 import com.uit.dormmanagement.dtos.response.ticket.TicketDetailResponse;
+import com.uit.dormmanagement.dtos.response.ticket.TicketImageContent;
 import com.uit.dormmanagement.dtos.response.ticket.TicketSummaryResponse;
 import com.uit.dormmanagement.entities.Bed;
 import com.uit.dormmanagement.entities.Contract;
@@ -39,6 +40,7 @@ import com.uit.dormmanagement.enums.TicketStatus;
 import com.uit.dormmanagement.enums.UserRole;
 import com.uit.dormmanagement.enums.UserStatus;
 import com.uit.dormmanagement.exceptions.BaseAppException;
+import com.uit.dormmanagement.exceptions.ObjectStorageNotFoundException;
 import com.uit.dormmanagement.exceptions.error.SystemErrorCode;
 import com.uit.dormmanagement.exceptions.error.TicketErrorCode;
 import com.uit.dormmanagement.repositories.BedRepository;
@@ -63,6 +65,7 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.core.io.ByteArrayResource;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.PageRequest;
@@ -1094,5 +1097,178 @@ class TicketServiceImplTest {
         .isInstanceOf(BaseAppException.class)
         .extracting("errorCode")
         .isEqualTo(TicketErrorCode.TICKET_INVALID_STATUS_TRANSITION);
+  }
+
+  @Test
+  @DisplayName("toDetailResponse: populates role-scoped image URLs only when keys are present")
+  void getTicketDetails_populatesRoleScopedImageUrls() {
+    MaintenanceTicket withBoth = sampleTicket(TicketStatus.COMPLETED, activeTech);
+    withBoth.setReportImageFileKey("tickets/report.jpg");
+    withBoth.setResolutionImageFileKey("tickets/resolutions/done.png");
+
+    when(ticketRepository.findById(ticketId)).thenReturn(Optional.of(withBoth));
+    TicketDetailResponse adminRes = service.getTicketById(ticketId);
+    assertThat(adminRes.getReportImageUrl())
+        .isEqualTo("/api/v1/admin/tickets/" + ticketId + "/report-image");
+    assertThat(adminRes.getResolutionImageUrl())
+        .isEqualTo("/api/v1/admin/tickets/" + ticketId + "/resolution-image");
+
+    when(staffProfileRepository.findByUserId(techUserId)).thenReturn(Optional.of(activeTech));
+    when(ticketRepository.findByIdAndAssigneeStaffId(ticketId, techStaffId))
+        .thenReturn(Optional.of(withBoth));
+    TicketDetailResponse techRes = service.getTechnicianTicketById(techUserId, ticketId);
+    assertThat(techRes.getReportImageUrl())
+        .isEqualTo("/api/v1/technician/tickets/" + ticketId + "/report-image");
+    assertThat(techRes.getResolutionImageUrl())
+        .isEqualTo("/api/v1/technician/tickets/" + ticketId + "/resolution-image");
+
+    when(tenantRepository.findByUserId(tenantUserId)).thenReturn(Optional.of(tenant));
+    when(ticketRepository.findByIdAndReporterTenantId(ticketId, tenantId))
+        .thenReturn(Optional.of(withBoth));
+    TicketDetailResponse tenantRes = service.getTenantTicketById(tenantUserId, ticketId);
+    assertThat(tenantRes.getReportImageUrl())
+        .isEqualTo("/api/v1/tenant/tickets/" + ticketId + "/report-image");
+    assertThat(tenantRes.getResolutionImageUrl())
+        .isEqualTo("/api/v1/tenant/tickets/" + ticketId + "/resolution-image");
+
+    MaintenanceTicket withoutImages = sampleTicket(TicketStatus.UNASSIGNED, null);
+    withoutImages.setReportImageFileKey(null);
+    withoutImages.setResolutionImageFileKey(null);
+    when(ticketRepository.findById(ticketId)).thenReturn(Optional.of(withoutImages));
+    TicketDetailResponse noImgRes = service.getTicketById(ticketId);
+    assertThat(noImgRes.getReportImageUrl()).isNull();
+    assertThat(noImgRes.getResolutionImageUrl()).isNull();
+  }
+
+  @Test
+  @DisplayName(
+      "loadReportImage/loadResolutionImage: streams stored object and maps missing/invalid keys to TICKET_404_IMAGE")
+  void loadTicketImages_streamsAndHandlesErrors() {
+    MaintenanceTicket ticket = sampleTicket(TicketStatus.COMPLETED, activeTech);
+    ticket.setReportImageFileKey("tickets/scene.png");
+    ticket.setResolutionImageFileKey("/uploads/legacy-invalid.jpg");
+
+    when(ticketRepository.findById(ticketId)).thenReturn(Optional.of(ticket));
+    when(privateObjectStorage.getObject("tickets/scene.png"))
+        .thenReturn(
+            new StoredObjectContent(
+                new ByteArrayResource(VALID_PNG_BYTES), "image/png", VALID_PNG_BYTES.length));
+
+    TicketImageContent adminReport = service.loadReportImageForAdmin(ticketId);
+    assertThat(adminReport.contentType()).isEqualTo("image/png");
+    assertThat(adminReport.contentLength()).isEqualTo(VALID_PNG_BYTES.length);
+    assertThat(adminReport.downloadFilename()).isEqualTo("TK-261220-0001-report.png");
+
+    // Legacy /uploads/... key triggers IllegalArgumentException in validateKey -> mapped to 404
+    when(privateObjectStorage.getObject("/uploads/legacy-invalid.jpg"))
+        .thenThrow(new IllegalArgumentException("Invalid object storage key"));
+    assertThatThrownBy(() -> service.loadResolutionImageForAdmin(ticketId))
+        .isInstanceOf(BaseAppException.class)
+        .extracting("errorCode")
+        .isEqualTo(TicketErrorCode.TICKET_IMAGE_NOT_FOUND);
+
+    // Missing object in storage -> mapped to 404
+    ticket.setResolutionImageFileKey("tickets/resolutions/missing.jpg");
+    when(privateObjectStorage.getObject("tickets/resolutions/missing.jpg"))
+        .thenThrow(new ObjectStorageNotFoundException("not found"));
+    assertThatThrownBy(() -> service.loadResolutionImageForAdmin(ticketId))
+        .isInstanceOf(BaseAppException.class)
+        .extracting("errorCode")
+        .isEqualTo(TicketErrorCode.TICKET_IMAGE_NOT_FOUND);
+
+    // Technician and tenant scoping
+    when(staffProfileRepository.findByUserId(techUserId)).thenReturn(Optional.of(activeTech));
+    when(ticketRepository.findByIdAndAssigneeStaffId(ticketId, techStaffId))
+        .thenReturn(Optional.of(ticket));
+    assertThat(service.loadReportImageForTechnician(techUserId, ticketId).downloadFilename())
+        .isEqualTo("TK-261220-0001-report.png");
+
+    when(tenantRepository.findByUserId(tenantUserId)).thenReturn(Optional.of(tenant));
+    when(ticketRepository.findByIdAndReporterTenantId(ticketId, tenantId))
+        .thenReturn(Optional.of(ticket));
+    assertThat(service.loadReportImageForTenant(tenantUserId, ticketId).downloadFilename())
+        .isEqualTo("TK-261220-0001-report.png");
+
+    // Blank key -> TICKET_IMAGE_NOT_FOUND
+    ticket.setReportImageFileKey("  ");
+    assertThatThrownBy(() -> service.loadReportImageForTenant(tenantUserId, ticketId))
+        .isInstanceOf(BaseAppException.class)
+        .extracting("errorCode")
+        .isEqualTo(TicketErrorCode.TICKET_IMAGE_NOT_FOUND);
+  }
+
+  @Test
+  @DisplayName(
+      "completeTechnicianTicket with MultipartFile: uploads resolution image to tickets/resolutions/ and registers rollback cleanup")
+  void completeTechnicianTicket_uploadsResolutionImage() {
+    MaintenanceTicket ticket = sampleTicket(TicketStatus.IN_PROGRESS, activeTech);
+    when(staffProfileRepository.findByUserId(techUserId)).thenReturn(Optional.of(activeTech));
+    when(ticketRepository.findByIdForUpdate(ticketId)).thenReturn(Optional.of(ticket));
+    when(ticketRepository.save(ticket)).thenReturn(ticket);
+
+    MockMultipartFile resolutionImage =
+        new MockMultipartFile("resolutionImage", "fixed.webp", "image/webp", VALID_WEBP_BYTES);
+    CompleteTechnicianTicketRequest req =
+        CompleteTechnicianTicketRequest.builder().resolutionNotes("Đã sửa xong").build();
+
+    TransactionSynchronizationManager.initSynchronization();
+    TicketDetailResponse res =
+        service.completeTechnicianTicket(techUserId, ticketId, req, resolutionImage);
+    assertThat(res.getStatus()).isEqualTo(TicketStatus.COMPLETED);
+    assertThat(res.getResolutionImageFileKey())
+        .startsWith("tickets/resolutions/")
+        .endsWith(".webp");
+    assertThat(res.getResolutionImageUrl())
+        .isEqualTo("/api/v1/technician/tickets/" + ticketId + "/resolution-image");
+    verify(privateObjectStorage)
+        .putObject(eq(res.getResolutionImageFileKey()), eq("image/webp"), eq(VALID_WEBP_BYTES));
+
+    for (TransactionSynchronization sync :
+        TransactionSynchronizationManager.getSynchronizations()) {
+      sync.afterCompletion(TransactionSynchronization.STATUS_ROLLED_BACK);
+    }
+    verify(privateObjectStorage).deleteObject(res.getResolutionImageFileKey());
+  }
+
+  @Test
+  @DisplayName(
+      "uploadAdminReportImage / uploadAdminResolutionImage / uploadTechnicianResolutionImage: validates file, uploads, and schedules post-commit delete of old key")
+  void uploadTicketImages_validatesAndReplacesOldKey() {
+    assertThatThrownBy(() -> service.uploadAdminReportImage(ticketId, null))
+        .isInstanceOf(BaseAppException.class)
+        .extracting("errorCode")
+        .isEqualTo(TicketErrorCode.IMAGE_FILE_REQUIRED);
+
+    MaintenanceTicket ticket = sampleTicket(TicketStatus.IN_PROGRESS, activeTech);
+    ticket.setReportImageFileKey("tickets/old-report.jpg");
+    ticket.setResolutionImageFileKey("tickets/resolutions/old-res.png");
+
+    when(ticketRepository.findByIdForUpdate(ticketId)).thenReturn(Optional.of(ticket));
+    when(ticketRepository.save(ticket)).thenReturn(ticket);
+    when(staffProfileRepository.findByUserId(techUserId)).thenReturn(Optional.of(activeTech));
+
+    MockMultipartFile newReport =
+        new MockMultipartFile("file", "new-scene.jpg", "image/jpeg", VALID_JPEG_BYTES);
+    MockMultipartFile newRes =
+        new MockMultipartFile("file", "new-res.png", "image/png", VALID_PNG_BYTES);
+
+    TransactionSynchronizationManager.initSynchronization();
+    TicketDetailResponse adminReportRes = service.uploadAdminReportImage(ticketId, newReport);
+    assertThat(adminReportRes.getReportImageFileKey()).startsWith("tickets/").endsWith(".jpg");
+    assertThat(adminReportRes.getReportImageUrl())
+        .isEqualTo("/api/v1/admin/tickets/" + ticketId + "/report-image");
+
+    TicketDetailResponse techRes =
+        service.uploadTechnicianResolutionImage(techUserId, ticketId, newRes);
+    assertThat(techRes.getResolutionImageFileKey())
+        .startsWith("tickets/resolutions/")
+        .endsWith(".png");
+
+    for (TransactionSynchronization sync :
+        TransactionSynchronizationManager.getSynchronizations()) {
+      sync.afterCommit();
+    }
+    verify(privateObjectStorage).deleteObject("tickets/old-report.jpg");
+    verify(privateObjectStorage).deleteObject("tickets/resolutions/old-res.png");
   }
 }

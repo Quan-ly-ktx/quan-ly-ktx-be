@@ -8,13 +8,16 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.head;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.uit.dormmanagement.dtos.request.ticket.CreateTenantTicketRequest;
 import com.uit.dormmanagement.dtos.response.ResponseFactory;
 import com.uit.dormmanagement.dtos.response.ticket.TicketDetailResponse;
+import com.uit.dormmanagement.dtos.response.ticket.TicketImageContent;
 import com.uit.dormmanagement.dtos.response.ticket.TicketSummaryResponse;
 import com.uit.dormmanagement.entities.User;
 import com.uit.dormmanagement.enums.TicketCategory;
@@ -37,10 +40,13 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.core.MethodParameter;
+import org.springframework.core.io.ByteArrayResource;
 import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.web.PageableHandlerMethodArgumentResolver;
+import org.springframework.http.HttpMethod;
+import org.springframework.http.MediaType;
 import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
@@ -236,6 +242,33 @@ class TenantTicketControllerTest {
   }
 
   @Test
+  @DisplayName("GET/HEAD /api/v1/tenant/tickets/{id}/report-image and resolution-image")
+  void getMyTicketImages_streamsAndHandlesNotFound() throws Exception {
+    byte[] png = new byte[] {(byte) 0x89, 0x50, 0x4E, 0x47};
+    when(ticketService.loadReportImageForTenant(tenantUserId, ticketId))
+        .thenReturn(
+            new TicketImageContent(
+                new ByteArrayResource(png), "image/png", png.length, "TK-005-report.png"));
+    when(ticketService.loadResolutionImageForTenant(tenantUserId, ticketId))
+        .thenThrow(new BaseAppException(TicketErrorCode.TICKET_IMAGE_NOT_FOUND));
+
+    mockMvc
+        .perform(get("/api/v1/tenant/tickets/{id}/report-image", ticketId))
+        .andExpect(status().isOk())
+        .andExpect(content().contentType(MediaType.IMAGE_PNG))
+        .andExpect(content().bytes(png));
+
+    mockMvc
+        .perform(head("/api/v1/tenant/tickets/{id}/report-image", ticketId))
+        .andExpect(status().isOk());
+
+    mockMvc
+        .perform(get("/api/v1/tenant/tickets/{id}/resolution-image", ticketId))
+        .andExpect(status().isNotFound())
+        .andExpect(jsonPath("$.errorCode").value("TICKET_404_IMAGE"));
+  }
+
+  @Test
   @DisplayName("All TenantTicketController endpoints enforce TENANT role via @PreAuthorize")
   void allEndpoints_requireTenantRole() throws Exception {
     List<Method> endpoints =
@@ -248,7 +281,11 @@ class TenantTicketControllerTest {
             TenantTicketController.class.getMethod(
                 "getMyTickets", UserPrincipal.class, Pageable.class),
             TenantTicketController.class.getMethod(
-                "getMyTicketById", UserPrincipal.class, UUID.class));
+                "getMyTicketById", UserPrincipal.class, UUID.class),
+            TenantTicketController.class.getMethod(
+                "getMyReportImage", UserPrincipal.class, UUID.class, HttpMethod.class),
+            TenantTicketController.class.getMethod(
+                "getMyResolutionImage", UserPrincipal.class, UUID.class, HttpMethod.class));
 
     for (Method method : endpoints) {
       PreAuthorize annotation = method.getAnnotation(PreAuthorize.class);

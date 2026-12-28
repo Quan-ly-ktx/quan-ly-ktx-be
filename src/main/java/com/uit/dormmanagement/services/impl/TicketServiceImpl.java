@@ -6,6 +6,7 @@ import com.uit.dormmanagement.dtos.request.ticket.CreateTenantTicketRequest;
 import com.uit.dormmanagement.dtos.request.ticket.CreateTicketRequest;
 import com.uit.dormmanagement.dtos.request.ticket.UpdateTicketRequest;
 import com.uit.dormmanagement.dtos.response.ticket.TicketDetailResponse;
+import com.uit.dormmanagement.dtos.response.ticket.TicketImageContent;
 import com.uit.dormmanagement.dtos.response.ticket.TicketSummaryResponse;
 import com.uit.dormmanagement.entities.Bed;
 import com.uit.dormmanagement.entities.Contract;
@@ -22,6 +23,7 @@ import com.uit.dormmanagement.enums.TicketStatus;
 import com.uit.dormmanagement.enums.UserRole;
 import com.uit.dormmanagement.enums.UserStatus;
 import com.uit.dormmanagement.exceptions.BaseAppException;
+import com.uit.dormmanagement.exceptions.ObjectStorageNotFoundException;
 import com.uit.dormmanagement.exceptions.error.SystemErrorCode;
 import com.uit.dormmanagement.exceptions.error.TicketErrorCode;
 import com.uit.dormmanagement.repositories.BedRepository;
@@ -33,6 +35,7 @@ import com.uit.dormmanagement.repositories.TenantRepository;
 import com.uit.dormmanagement.repositories.TicketReplacementPartRepository;
 import com.uit.dormmanagement.services.NotificationService;
 import com.uit.dormmanagement.services.PrivateObjectStorage;
+import com.uit.dormmanagement.services.StoredObjectContent;
 import com.uit.dormmanagement.services.TicketCodeGenerator;
 import com.uit.dormmanagement.services.TicketService;
 import java.io.IOException;
@@ -58,6 +61,38 @@ import org.springframework.web.multipart.MultipartFile;
 public class TicketServiceImpl implements TicketService {
 
   private static final long MAX_REPORT_IMAGE_FILE_SIZE = 5L * 1024 * 1024;
+  private static final String REPORT_IMAGE_KEY_PREFIX = "tickets/";
+  private static final String RESOLUTION_IMAGE_KEY_PREFIX = "tickets/resolutions/";
+
+  private enum ViewerScope {
+    ADMIN,
+    TECHNICIAN,
+    TENANT
+  }
+
+  public static String adminReportImagePath(UUID ticketId) {
+    return "/api/v1/admin/tickets/" + ticketId + "/report-image";
+  }
+
+  public static String adminResolutionImagePath(UUID ticketId) {
+    return "/api/v1/admin/tickets/" + ticketId + "/resolution-image";
+  }
+
+  public static String technicianReportImagePath(UUID ticketId) {
+    return "/api/v1/technician/tickets/" + ticketId + "/report-image";
+  }
+
+  public static String technicianResolutionImagePath(UUID ticketId) {
+    return "/api/v1/technician/tickets/" + ticketId + "/resolution-image";
+  }
+
+  public static String tenantReportImagePath(UUID ticketId) {
+    return "/api/v1/tenant/tickets/" + ticketId + "/report-image";
+  }
+
+  public static String tenantResolutionImagePath(UUID ticketId) {
+    return "/api/v1/tenant/tickets/" + ticketId + "/resolution-image";
+  }
 
   private static final Map<String, String> EXTENSION_TO_MIME =
       Map.of(
@@ -119,7 +154,7 @@ public class TicketServiceImpl implements TicketService {
         ticketRepository
             .findById(ticketId)
             .orElseThrow(() -> new BaseAppException(TicketErrorCode.TICKET_NOT_FOUND));
-    return toDetailResponse(ticket);
+    return toDetailResponse(ticket, ViewerScope.ADMIN);
   }
 
   @Override
@@ -186,7 +221,7 @@ public class TicketServiceImpl implements TicketService {
         "TICKET_CREATED_" + savedTicket.getId());
 
     log.info("Created ticket {} for room {}", ticketCode, room.getRoomNumber());
-    return toDetailResponse(savedTicket);
+    return toDetailResponse(savedTicket, ViewerScope.ADMIN);
   }
 
   @Override
@@ -212,7 +247,7 @@ public class TicketServiceImpl implements TicketService {
 
     String reportImageFileKey = request.getReportImageFileKey();
     if (reportImage != null && !reportImage.isEmpty()) {
-      reportImageFileKey = uploadReportImageToPrivateStorage(reportImage);
+      reportImageFileKey = uploadTicketImageToPrivateStorage(reportImage, REPORT_IMAGE_KEY_PREFIX);
     }
 
     CreateTicketRequest adminRequest =
@@ -227,7 +262,18 @@ public class TicketServiceImpl implements TicketService {
             .reportImageFileKey(reportImageFileKey)
             .build();
 
-    return createTicket(adminRequest);
+    TicketDetailResponse adminDetail = createTicket(adminRequest);
+    if (adminDetail.getId() != null) {
+      if (adminDetail.getReportImageFileKey() != null
+          && !adminDetail.getReportImageFileKey().isBlank()) {
+        adminDetail.setReportImageUrl(tenantReportImagePath(adminDetail.getId()));
+      }
+      if (adminDetail.getResolutionImageFileKey() != null
+          && !adminDetail.getResolutionImageFileKey().isBlank()) {
+        adminDetail.setResolutionImageUrl(tenantResolutionImagePath(adminDetail.getId()));
+      }
+    }
+    return adminDetail;
   }
 
   @Override
@@ -253,7 +299,7 @@ public class TicketServiceImpl implements TicketService {
         ticketRepository
             .findByIdAndReporterTenantId(ticketId, tenant.getId())
             .orElseThrow(() -> new BaseAppException(TicketErrorCode.TICKET_NOT_FOUND));
-    return toDetailResponse(ticket);
+    return toDetailResponse(ticket, ViewerScope.TENANT);
   }
 
   private StaffProfile resolveTechnicianByUserId(UUID userId) {
@@ -289,7 +335,7 @@ public class TicketServiceImpl implements TicketService {
         ticketRepository
             .findByIdAndAssigneeStaffId(ticketId, staff.getId())
             .orElseThrow(() -> new BaseAppException(TicketErrorCode.TICKET_NOT_FOUND));
-    return toDetailResponse(ticket);
+    return toDetailResponse(ticket, ViewerScope.TECHNICIAN);
   }
 
   @Override
@@ -316,13 +362,23 @@ public class TicketServiceImpl implements TicketService {
         "TICKET_STATUS_" + savedTicket.getId() + "_IN_PROGRESS");
 
     log.info("Technician {} started ticket {}", staff.getFullName(), savedTicket.getTicketCode());
-    return toDetailResponse(savedTicket);
+    return toDetailResponse(savedTicket, ViewerScope.TECHNICIAN);
   }
 
   @Override
   @Transactional
   public TicketDetailResponse completeTechnicianTicket(
       UUID userId, UUID ticketId, CompleteTechnicianTicketRequest request) {
+    return completeTechnicianTicket(userId, ticketId, request, null);
+  }
+
+  @Override
+  @Transactional
+  public TicketDetailResponse completeTechnicianTicket(
+      UUID userId,
+      UUID ticketId,
+      CompleteTechnicianTicketRequest request,
+      MultipartFile resolutionImage) {
     StaffProfile staff = resolveTechnicianByUserId(userId);
     LockedTicketAggregate aggregate = lockTicket(ticketId);
     MaintenanceTicket ticket = aggregate.ticket();
@@ -336,7 +392,17 @@ public class TicketServiceImpl implements TicketService {
     }
 
     ticket.setResolutionNotes(request.getResolutionNotes().trim());
-    if (request.getResolutionImageFileKey() != null
+    String previousResolutionKey = ticket.getResolutionImageFileKey();
+    if (resolutionImage != null && !resolutionImage.isEmpty()) {
+      String uploadedKey =
+          uploadTicketImageToPrivateStorage(resolutionImage, RESOLUTION_IMAGE_KEY_PREFIX);
+      ticket.setResolutionImageFileKey(uploadedKey);
+      if (previousResolutionKey != null
+          && !previousResolutionKey.isBlank()
+          && !previousResolutionKey.equals(uploadedKey)) {
+        schedulePostCommitDelete(previousResolutionKey);
+      }
+    } else if (request.getResolutionImageFileKey() != null
         && !request.getResolutionImageFileKey().isBlank()) {
       ticket.setResolutionImageFileKey(request.getResolutionImageFileKey().trim());
     }
@@ -369,7 +435,134 @@ public class TicketServiceImpl implements TicketService {
         "TICKET_RESOLVED_" + savedTicket.getId());
 
     log.info("Technician {} completed ticket {}", staff.getFullName(), savedTicket.getTicketCode());
-    return toDetailResponse(savedTicket);
+    return toDetailResponse(savedTicket, ViewerScope.TECHNICIAN);
+  }
+
+  @Override
+  @Transactional
+  public TicketDetailResponse uploadAdminReportImage(UUID ticketId, MultipartFile file) {
+    if (file == null || file.isEmpty()) {
+      throw new BaseAppException(TicketErrorCode.IMAGE_FILE_REQUIRED);
+    }
+    MaintenanceTicket ticket = lockTicket(ticketId).ticket();
+    String previousKey = ticket.getReportImageFileKey();
+    String uploadedKey = uploadTicketImageToPrivateStorage(file, REPORT_IMAGE_KEY_PREFIX);
+    ticket.setReportImageFileKey(uploadedKey);
+    MaintenanceTicket saved = ticketRepository.save(ticket);
+    if (previousKey != null && !previousKey.isBlank() && !previousKey.equals(uploadedKey)) {
+      schedulePostCommitDelete(previousKey);
+    }
+    return toDetailResponse(saved, ViewerScope.ADMIN);
+  }
+
+  @Override
+  @Transactional
+  public TicketDetailResponse uploadAdminResolutionImage(UUID ticketId, MultipartFile file) {
+    if (file == null || file.isEmpty()) {
+      throw new BaseAppException(TicketErrorCode.IMAGE_FILE_REQUIRED);
+    }
+    MaintenanceTicket ticket = lockTicket(ticketId).ticket();
+    String previousKey = ticket.getResolutionImageFileKey();
+    String uploadedKey = uploadTicketImageToPrivateStorage(file, RESOLUTION_IMAGE_KEY_PREFIX);
+    ticket.setResolutionImageFileKey(uploadedKey);
+    MaintenanceTicket saved = ticketRepository.save(ticket);
+    if (previousKey != null && !previousKey.isBlank() && !previousKey.equals(uploadedKey)) {
+      schedulePostCommitDelete(previousKey);
+    }
+    return toDetailResponse(saved, ViewerScope.ADMIN);
+  }
+
+  @Override
+  @Transactional
+  public TicketDetailResponse uploadTechnicianResolutionImage(
+      UUID userId, UUID ticketId, MultipartFile file) {
+    if (file == null || file.isEmpty()) {
+      throw new BaseAppException(TicketErrorCode.IMAGE_FILE_REQUIRED);
+    }
+    StaffProfile staff = resolveTechnicianByUserId(userId);
+    MaintenanceTicket ticket = lockTicket(ticketId).ticket();
+    if (ticket.getAssigneeStaff() == null
+        || !ticket.getAssigneeStaff().getId().equals(staff.getId())) {
+      throw new BaseAppException(TicketErrorCode.TICKET_NOT_FOUND);
+    }
+    String previousKey = ticket.getResolutionImageFileKey();
+    String uploadedKey = uploadTicketImageToPrivateStorage(file, RESOLUTION_IMAGE_KEY_PREFIX);
+    ticket.setResolutionImageFileKey(uploadedKey);
+    MaintenanceTicket saved = ticketRepository.save(ticket);
+    if (previousKey != null && !previousKey.isBlank() && !previousKey.equals(uploadedKey)) {
+      schedulePostCommitDelete(previousKey);
+    }
+    return toDetailResponse(saved, ViewerScope.TECHNICIAN);
+  }
+
+  @Override
+  @Transactional(readOnly = true)
+  public TicketImageContent loadReportImageForAdmin(UUID ticketId) {
+    MaintenanceTicket ticket =
+        ticketRepository
+            .findById(ticketId)
+            .orElseThrow(() -> new BaseAppException(TicketErrorCode.TICKET_NOT_FOUND));
+    return loadStoredTicketImage(ticket, ticket.getReportImageFileKey(), "report");
+  }
+
+  @Override
+  @Transactional(readOnly = true)
+  public TicketImageContent loadResolutionImageForAdmin(UUID ticketId) {
+    MaintenanceTicket ticket =
+        ticketRepository
+            .findById(ticketId)
+            .orElseThrow(() -> new BaseAppException(TicketErrorCode.TICKET_NOT_FOUND));
+    return loadStoredTicketImage(ticket, ticket.getResolutionImageFileKey(), "resolution");
+  }
+
+  @Override
+  @Transactional(readOnly = true)
+  public TicketImageContent loadReportImageForTechnician(UUID userId, UUID ticketId) {
+    StaffProfile staff = resolveTechnicianByUserId(userId);
+    MaintenanceTicket ticket =
+        ticketRepository
+            .findByIdAndAssigneeStaffId(ticketId, staff.getId())
+            .orElseThrow(() -> new BaseAppException(TicketErrorCode.TICKET_NOT_FOUND));
+    return loadStoredTicketImage(ticket, ticket.getReportImageFileKey(), "report");
+  }
+
+  @Override
+  @Transactional(readOnly = true)
+  public TicketImageContent loadResolutionImageForTechnician(UUID userId, UUID ticketId) {
+    StaffProfile staff = resolveTechnicianByUserId(userId);
+    MaintenanceTicket ticket =
+        ticketRepository
+            .findByIdAndAssigneeStaffId(ticketId, staff.getId())
+            .orElseThrow(() -> new BaseAppException(TicketErrorCode.TICKET_NOT_FOUND));
+    return loadStoredTicketImage(ticket, ticket.getResolutionImageFileKey(), "resolution");
+  }
+
+  @Override
+  @Transactional(readOnly = true)
+  public TicketImageContent loadReportImageForTenant(UUID userId, UUID ticketId) {
+    Tenant tenant =
+        tenantRepository
+            .findByUserId(userId)
+            .orElseThrow(() -> new BaseAppException(TicketErrorCode.REPORTER_NOT_FOUND));
+    MaintenanceTicket ticket =
+        ticketRepository
+            .findByIdAndReporterTenantId(ticketId, tenant.getId())
+            .orElseThrow(() -> new BaseAppException(TicketErrorCode.TICKET_NOT_FOUND));
+    return loadStoredTicketImage(ticket, ticket.getReportImageFileKey(), "report");
+  }
+
+  @Override
+  @Transactional(readOnly = true)
+  public TicketImageContent loadResolutionImageForTenant(UUID userId, UUID ticketId) {
+    Tenant tenant =
+        tenantRepository
+            .findByUserId(userId)
+            .orElseThrow(() -> new BaseAppException(TicketErrorCode.REPORTER_NOT_FOUND));
+    MaintenanceTicket ticket =
+        ticketRepository
+            .findByIdAndReporterTenantId(ticketId, tenant.getId())
+            .orElseThrow(() -> new BaseAppException(TicketErrorCode.TICKET_NOT_FOUND));
+    return loadStoredTicketImage(ticket, ticket.getResolutionImageFileKey(), "resolution");
   }
 
   @Override
@@ -408,7 +601,7 @@ public class TicketServiceImpl implements TicketService {
         "TICKET_ASSIGNED_NOTIFY_" + savedTicket.getId());
 
     log.info("Assigned ticket {} to staff {}", ticket.getTicketCode(), assigneeStaff.getFullName());
-    return toDetailResponse(savedTicket);
+    return toDetailResponse(savedTicket, ViewerScope.ADMIN);
   }
 
   @Override
@@ -436,7 +629,7 @@ public class TicketServiceImpl implements TicketService {
     }
 
     MaintenanceTicket savedTicket = ticketRepository.save(ticket);
-    return toDetailResponse(savedTicket);
+    return toDetailResponse(savedTicket, ViewerScope.ADMIN);
   }
 
   @Override
@@ -467,7 +660,7 @@ public class TicketServiceImpl implements TicketService {
         "TICKET_STATUS_" + savedTicket.getId() + "_" + status.name());
 
     log.info("Updated ticket {} status to {}", ticket.getTicketCode(), status);
-    return toDetailResponse(savedTicket);
+    return toDetailResponse(savedTicket, ViewerScope.ADMIN);
   }
 
   @Override
@@ -512,7 +705,7 @@ public class TicketServiceImpl implements TicketService {
         "TICKET_RESOLVED_" + savedTicket.getId());
 
     log.info("Added resolution to ticket {}", ticket.getTicketCode());
-    return toDetailResponse(savedTicket);
+    return toDetailResponse(savedTicket, ViewerScope.ADMIN);
   }
 
   private void validateStatusTransition(TicketStatus current, TicketStatus next) {
@@ -565,7 +758,7 @@ public class TicketServiceImpl implements TicketService {
         .build();
   }
 
-  private TicketDetailResponse toDetailResponse(MaintenanceTicket ticket) {
+  private TicketDetailResponse toDetailResponse(MaintenanceTicket ticket, ViewerScope scope) {
     String assigneeName =
         ticket.getAssigneeStaff() != null ? ticket.getAssigneeStaff().getFullName() : null;
     String assigneePhone =
@@ -573,6 +766,30 @@ public class TicketServiceImpl implements TicketService {
     String roomNumber = ticket.getRoom() != null ? ticket.getRoom().getRoomNumber() : null;
     Integer floor = ticket.getRoom() != null ? ticket.getRoom().getFloor() : null;
     String bedCode = ticket.getBed() != null ? ticket.getBed().getBedCode() : null;
+
+    String reportImageUrl = null;
+    if (ticket.getId() != null
+        && ticket.getReportImageFileKey() != null
+        && !ticket.getReportImageFileKey().isBlank()) {
+      reportImageUrl =
+          switch (scope) {
+            case ADMIN -> adminReportImagePath(ticket.getId());
+            case TECHNICIAN -> technicianReportImagePath(ticket.getId());
+            case TENANT -> tenantReportImagePath(ticket.getId());
+          };
+    }
+
+    String resolutionImageUrl = null;
+    if (ticket.getId() != null
+        && ticket.getResolutionImageFileKey() != null
+        && !ticket.getResolutionImageFileKey().isBlank()) {
+      resolutionImageUrl =
+          switch (scope) {
+            case ADMIN -> adminResolutionImagePath(ticket.getId());
+            case TECHNICIAN -> technicianResolutionImagePath(ticket.getId());
+            case TENANT -> tenantResolutionImagePath(ticket.getId());
+          };
+    }
 
     return TicketDetailResponse.builder()
         .id(ticket.getId())
@@ -596,16 +813,90 @@ public class TicketServiceImpl implements TicketService {
         .assigneeName(assigneeName)
         .assigneePhone(assigneePhone)
         .reportImageFileKey(ticket.getReportImageFileKey())
+        .reportImageUrl(reportImageUrl)
         .deadlineAt(ticket.getDeadlineAt())
         .resolutionNotes(ticket.getResolutionNotes())
         .resolutionImageFileKey(ticket.getResolutionImageFileKey())
+        .resolutionImageUrl(resolutionImageUrl)
         .resolvedAt(ticket.getResolvedAt())
         .createdAt(ticket.getCreatedAt())
         .updatedAt(ticket.getCreatedAt()) // No updatedAt field in entity
         .build();
   }
 
-  private String uploadReportImageToPrivateStorage(MultipartFile file) {
+  private TicketImageContent loadStoredTicketImage(
+      MaintenanceTicket ticket, String imageKey, String suffix) {
+    if (imageKey == null || imageKey.isBlank()) {
+      throw new BaseAppException(TicketErrorCode.TICKET_IMAGE_NOT_FOUND);
+    }
+
+    StoredObjectContent stored;
+    try {
+      stored = privateObjectStorage.getObject(imageKey);
+    } catch (ObjectStorageNotFoundException | IllegalArgumentException ex) {
+      throw new BaseAppException(TicketErrorCode.TICKET_IMAGE_NOT_FOUND);
+    }
+
+    String contentType = resolveSafeImageContentType(stored.contentType(), imageKey);
+    String extension = resolveSafeImageExtension(imageKey, contentType);
+    String codePrefix =
+        (ticket.getTicketCode() != null && !ticket.getTicketCode().isBlank())
+            ? ticket.getTicketCode().trim()
+            : "ticket";
+    String downloadFilename = codePrefix + "-" + suffix + "." + extension;
+
+    return new TicketImageContent(
+        stored.resource(), contentType, stored.contentLength(), downloadFilename);
+  }
+
+  private static String resolveSafeImageContentType(String storedContentType, String imageKey) {
+    if (storedContentType != null && !storedContentType.isBlank()) {
+      int semicolonIndex = storedContentType.indexOf(';');
+      String base =
+          (semicolonIndex >= 0 ? storedContentType.substring(0, semicolonIndex) : storedContentType)
+              .trim()
+              .toLowerCase(Locale.ROOT);
+      if ("image/jpeg".equals(base) || "image/pjpeg".equals(base)) {
+        return MediaType.IMAGE_JPEG_VALUE;
+      }
+      if ("image/png".equals(base)) {
+        return MediaType.IMAGE_PNG_VALUE;
+      }
+      if ("image/webp".equals(base)) {
+        return "image/webp";
+      }
+    }
+    String lowerKey = imageKey.toLowerCase(Locale.ROOT);
+    if (lowerKey.endsWith(".png")) {
+      return MediaType.IMAGE_PNG_VALUE;
+    }
+    if (lowerKey.endsWith(".webp")) {
+      return "image/webp";
+    }
+    return MediaType.IMAGE_JPEG_VALUE;
+  }
+
+  private static String resolveSafeImageExtension(String imageKey, String contentType) {
+    String lowerKey = imageKey.toLowerCase(Locale.ROOT);
+    if (lowerKey.endsWith(".png")) {
+      return "png";
+    }
+    if (lowerKey.endsWith(".webp")) {
+      return "webp";
+    }
+    if (lowerKey.endsWith(".jpg") || lowerKey.endsWith(".jpeg")) {
+      return "jpg";
+    }
+    if (MediaType.IMAGE_PNG_VALUE.equals(contentType)) {
+      return "png";
+    }
+    if ("image/webp".equals(contentType)) {
+      return "webp";
+    }
+    return "jpg";
+  }
+
+  private String uploadTicketImageToPrivateStorage(MultipartFile file, String keyPrefix) {
     if (file.getSize() > MAX_REPORT_IMAGE_FILE_SIZE) {
       throw new BaseAppException(TicketErrorCode.REPORT_IMAGE_SIZE_EXCEEDED);
     }
@@ -626,7 +917,7 @@ public class TicketServiceImpl implements TicketService {
     try {
       bytes = file.getBytes();
     } catch (IOException ex) {
-      log.error("Failed to read ticket report image bytes", ex);
+      log.error("Failed to read ticket image bytes", ex);
       throw new BaseAppException(SystemErrorCode.INTERNAL_SERVER_ERROR);
     }
 
@@ -637,10 +928,35 @@ public class TicketServiceImpl implements TicketService {
       throw new BaseAppException(TicketErrorCode.UNSUPPORTED_REPORT_IMAGE_FORMAT);
     }
 
-    String key = "tickets/" + UUID.randomUUID() + "." + extension;
+    String key = keyPrefix + UUID.randomUUID() + "." + extension;
     privateObjectStorage.putObject(key, canonicalMime, bytes);
     registerRollbackObjectCleanup(key);
     return key;
+  }
+
+  private void schedulePostCommitDelete(String storageKey) {
+    if (storageKey == null || storageKey.isBlank()) {
+      return;
+    }
+    if (TransactionSynchronizationManager.isSynchronizationActive()) {
+      TransactionSynchronizationManager.registerSynchronization(
+          new TransactionSynchronization() {
+            @Override
+            public void afterCommit() {
+              deleteObjectBestEffort(storageKey);
+            }
+          });
+    } else {
+      deleteObjectBestEffort(storageKey);
+    }
+  }
+
+  private void deleteObjectBestEffort(String storageKey) {
+    try {
+      privateObjectStorage.deleteObject(storageKey);
+    } catch (RuntimeException ex) {
+      log.warn("Failed to delete superseded ticket image key={}", storageKey, ex);
+    }
   }
 
   private void registerRollbackObjectCleanup(String key) {
