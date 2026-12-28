@@ -7,13 +7,17 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.head;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.uit.dormmanagement.dtos.request.ticket.CompleteTechnicianTicketRequest;
 import com.uit.dormmanagement.dtos.response.ResponseFactory;
 import com.uit.dormmanagement.dtos.response.ticket.TicketDetailResponse;
+import com.uit.dormmanagement.dtos.response.ticket.TicketImageContent;
 import com.uit.dormmanagement.dtos.response.ticket.TicketSummaryResponse;
 import com.uit.dormmanagement.entities.User;
 import com.uit.dormmanagement.enums.TicketCategory;
@@ -37,11 +41,14 @@ import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.core.MethodParameter;
+import org.springframework.core.io.ByteArrayResource;
 import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.web.PageableHandlerMethodArgumentResolver;
+import org.springframework.http.HttpMethod;
 import org.springframework.http.MediaType;
+import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.test.web.servlet.MockMvc;
@@ -50,6 +57,7 @@ import org.springframework.web.bind.support.WebDataBinderFactory;
 import org.springframework.web.context.request.NativeWebRequest;
 import org.springframework.web.method.support.HandlerMethodArgumentResolver;
 import org.springframework.web.method.support.ModelAndViewContainer;
+import org.springframework.web.multipart.MultipartFile;
 
 @ExtendWith(MockitoExtension.class)
 class TechnicianTicketControllerTest {
@@ -280,6 +288,80 @@ class TechnicianTicketControllerTest {
   }
 
   @Test
+  @DisplayName(
+      "PATCH /api/v1/technician/tickets/{id}/complete multipart: completes ticket with resolutionImage")
+  void completeTicketWithImage_acceptsMultipart() throws Exception {
+    TicketDetailResponse completed =
+        TicketDetailResponse.builder()
+            .id(ticketId)
+            .ticketCode("TK-261226-0001")
+            .status(TicketStatus.COMPLETED)
+            .resolutionNotes("Đã thay công tắc")
+            .resolutionImageUrl("/api/v1/technician/tickets/" + ticketId + "/resolution-image")
+            .build();
+    when(ticketService.completeTechnicianTicket(
+            eq(techUserId),
+            eq(ticketId),
+            any(CompleteTechnicianTicketRequest.class),
+            any(MultipartFile.class)))
+        .thenReturn(completed);
+
+    MockMultipartFile dataPart =
+        new MockMultipartFile(
+            "data",
+            "",
+            MediaType.APPLICATION_JSON_VALUE,
+            "{\"resolutionNotes\":\"Đã thay công tắc\"}".getBytes());
+    MockMultipartFile imagePart =
+        new MockMultipartFile("resolutionImage", "done.png", "image/png", new byte[] {1, 2, 3});
+
+    mockMvc
+        .perform(
+            multipart(HttpMethod.PATCH, "/api/v1/technician/tickets/{id}/complete", ticketId)
+                .file(dataPart)
+                .file(imagePart))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.message").value("Hoàn thành xử lý sự cố thành công"))
+        .andExpect(jsonPath("$.data.status").value("COMPLETED"));
+  }
+
+  @Test
+  @DisplayName("POST /api/v1/technician/tickets/{id}/resolution-image and GET/HEAD image endpoints")
+  void technicianImageEndpoints_workAsExpected() throws Exception {
+    byte[] png = new byte[] {(byte) 0x89, 0x50, 0x4E, 0x47};
+    when(ticketService.uploadTechnicianResolutionImage(
+            eq(techUserId), eq(ticketId), any(MultipartFile.class)))
+        .thenReturn(detail);
+    when(ticketService.loadReportImageForTechnician(techUserId, ticketId))
+        .thenReturn(
+            new TicketImageContent(
+                new ByteArrayResource(png), "image/png", png.length, "TK-001-report.png"));
+    when(ticketService.loadResolutionImageForTechnician(techUserId, ticketId))
+        .thenThrow(new BaseAppException(TicketErrorCode.TICKET_IMAGE_NOT_FOUND));
+
+    MockMultipartFile file = new MockMultipartFile("file", "done.png", "image/png", png);
+    mockMvc
+        .perform(multipart("/api/v1/technician/tickets/{id}/resolution-image", ticketId).file(file))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.message").value("Tải lên ảnh nghiệm thu sự cố thành công"));
+
+    mockMvc
+        .perform(get("/api/v1/technician/tickets/{id}/report-image", ticketId))
+        .andExpect(status().isOk())
+        .andExpect(content().contentType(MediaType.IMAGE_PNG))
+        .andExpect(content().bytes(png));
+
+    mockMvc
+        .perform(head("/api/v1/technician/tickets/{id}/report-image", ticketId))
+        .andExpect(status().isOk());
+
+    mockMvc
+        .perform(get("/api/v1/technician/tickets/{id}/resolution-image", ticketId))
+        .andExpect(status().isNotFound())
+        .andExpect(jsonPath("$.errorCode").value("TICKET_404_IMAGE"));
+  }
+
+  @Test
   @DisplayName("All TechnicianTicketController endpoints enforce TECHNICIAN role via @PreAuthorize")
   void allEndpoints_requireTechnicianRole() throws Exception {
     List<Method> endpoints =
@@ -294,7 +376,19 @@ class TechnicianTicketControllerTest {
                 "completeTicket",
                 UserPrincipal.class,
                 UUID.class,
-                CompleteTechnicianTicketRequest.class));
+                CompleteTechnicianTicketRequest.class),
+            TechnicianTicketController.class.getMethod(
+                "completeTicketWithImage",
+                UserPrincipal.class,
+                UUID.class,
+                CompleteTechnicianTicketRequest.class,
+                MultipartFile.class),
+            TechnicianTicketController.class.getMethod(
+                "uploadResolutionImage", UserPrincipal.class, UUID.class, MultipartFile.class),
+            TechnicianTicketController.class.getMethod(
+                "getReportImage", UserPrincipal.class, UUID.class, HttpMethod.class),
+            TechnicianTicketController.class.getMethod(
+                "getResolutionImage", UserPrincipal.class, UUID.class, HttpMethod.class));
 
     for (Method method : endpoints) {
       PreAuthorize annotation = method.getAnnotation(PreAuthorize.class);

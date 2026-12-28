@@ -274,7 +274,7 @@ class DomainErrorCodeTest {
   @Test
   @DisplayName("ticketErrorCode_shouldHaveAllRequiredCodesAndNonBlankFields")
   void ticketErrorCode_shouldHaveAllRequiredCodesAndNonBlankFields() {
-    assertThat(TicketErrorCode.values()).hasSize(11);
+    assertThat(TicketErrorCode.values()).hasSize(13);
 
     assertThat(TicketErrorCode.TICKET_NOT_FOUND.getErrorCode()).isEqualTo("TICKET_404");
     assertThat(TicketErrorCode.TICKET_NOT_FOUND.getHttpStatus()).isEqualTo(HttpStatus.NOT_FOUND);
@@ -308,6 +308,13 @@ class DomainErrorCodeTest {
     assertThat(TicketErrorCode.UNSUPPORTED_REPORT_IMAGE_FORMAT.getErrorCode())
         .isEqualTo("TICKET_400_IMAGE_FORMAT");
     assertThat(TicketErrorCode.UNSUPPORTED_REPORT_IMAGE_FORMAT.getHttpStatus())
+        .isEqualTo(HttpStatus.BAD_REQUEST);
+    assertThat(TicketErrorCode.TICKET_IMAGE_NOT_FOUND.getErrorCode()).isEqualTo("TICKET_404_IMAGE");
+    assertThat(TicketErrorCode.TICKET_IMAGE_NOT_FOUND.getHttpStatus())
+        .isEqualTo(HttpStatus.NOT_FOUND);
+    assertThat(TicketErrorCode.IMAGE_FILE_REQUIRED.getErrorCode())
+        .isEqualTo("TICKET_400_IMAGE_REQUIRED");
+    assertThat(TicketErrorCode.IMAGE_FILE_REQUIRED.getHttpStatus())
         .isEqualTo(HttpStatus.BAD_REQUEST);
 
     assertThat(Arrays.stream(TicketErrorCode.values()).map(TicketErrorCode::getErrorCode).toList())
