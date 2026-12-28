@@ -30,7 +30,10 @@ public enum TicketErrorCode implements AppErrorCode {
   UNSUPPORTED_REPORT_IMAGE_FORMAT(
       "TICKET_400_IMAGE_FORMAT",
       "Định dạng ảnh báo sự cố không được hỗ trợ (chỉ chấp nhận JPG, JPEG, PNG, WEBP)",
-      HttpStatus.BAD_REQUEST);
+      HttpStatus.BAD_REQUEST),
+  TICKET_IMAGE_NOT_FOUND("TICKET_404_IMAGE", "Không tìm thấy ảnh sự cố", HttpStatus.NOT_FOUND),
+  IMAGE_FILE_REQUIRED(
+      "TICKET_400_IMAGE_REQUIRED", "Tệp ảnh không được để trống", HttpStatus.BAD_REQUEST);
 
   private final String errorCode;
   private final String message;

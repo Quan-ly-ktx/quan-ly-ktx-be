@@ -38,9 +38,11 @@ public class TicketDetailResponse {
   private String assigneeName;
   private String assigneePhone;
   private String reportImageFileKey;
+  private String reportImageUrl;
   private Instant deadlineAt;
   private String resolutionNotes;
   private String resolutionImageFileKey;
+  private String resolutionImageUrl;
   private Instant resolvedAt;
   private Instant createdAt;
   private Instant updatedAt;
