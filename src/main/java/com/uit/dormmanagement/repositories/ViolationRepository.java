@@ -22,6 +22,11 @@ public interface ViolationRepository extends JpaRepository<Violation, UUID> {
 
   List<Violation> findByTenantId(UUID tenantId);
 
+  Page<Violation> findByTenantIdOrderByOccurredOnDescCreatedAtDesc(
+      UUID tenantId, Pageable pageable);
+
+  Optional<Violation> findByIdAndTenantId(UUID id, UUID tenantId);
+
   @org.springframework.data.jpa.repository.Lock(jakarta.persistence.LockModeType.PESSIMISTIC_WRITE)
   @Query("SELECT v FROM Violation v WHERE v.id = :id")
   Optional<Violation> findByIdForUpdate(@Param("id") UUID id);

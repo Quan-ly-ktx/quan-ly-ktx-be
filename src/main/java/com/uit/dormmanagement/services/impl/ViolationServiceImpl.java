@@ -78,6 +78,33 @@ public class ViolationServiceImpl implements ViolationService {
   }
 
   @Override
+  @Transactional(readOnly = true)
+  public Page<ViolationDetailResponse> getTenantViolations(UUID userId, Pageable pageable) {
+    Tenant tenant =
+        tenantRepository
+            .findByUserId(userId)
+            .orElseThrow(() -> new BaseAppException(ViolationErrorCode.TENANT_NOT_FOUND));
+    Page<Violation> page =
+        violationRepository.findByTenantIdOrderByOccurredOnDescCreatedAtDesc(
+            tenant.getId(), pageable);
+    return page.map(this::toDetailResponse);
+  }
+
+  @Override
+  @Transactional(readOnly = true)
+  public ViolationDetailResponse getTenantViolationById(UUID userId, UUID violationId) {
+    Tenant tenant =
+        tenantRepository
+            .findByUserId(userId)
+            .orElseThrow(() -> new BaseAppException(ViolationErrorCode.TENANT_NOT_FOUND));
+    Violation violation =
+        violationRepository
+            .findByIdAndTenantId(violationId, tenant.getId())
+            .orElseThrow(() -> new BaseAppException(ViolationErrorCode.VIOLATION_NOT_FOUND));
+    return toDetailResponse(violation);
+  }
+
+  @Override
   @Transactional
   public ViolationDetailResponse createViolation(CreateViolationRequest request) {
     String violationCode = generateUniqueViolationCode();

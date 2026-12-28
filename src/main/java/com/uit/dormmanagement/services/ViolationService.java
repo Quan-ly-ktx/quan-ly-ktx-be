@@ -24,6 +24,10 @@ public interface ViolationService {
 
   ViolationDetailResponse getViolationById(UUID violationId);
 
+  Page<ViolationDetailResponse> getTenantViolations(UUID userId, Pageable pageable);
+
+  ViolationDetailResponse getTenantViolationById(UUID userId, UUID violationId);
+
   ViolationDetailResponse createViolation(CreateViolationRequest request);
 
   ViolationDetailResponse updateViolation(UUID violationId, UpdateViolationRequest request);
