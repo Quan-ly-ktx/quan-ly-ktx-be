@@ -383,4 +383,60 @@ class ViolationServiceImplTest {
         .extracting("errorCode")
         .isEqualTo(ViolationErrorCode.VIOLATION_NOT_FOUND);
   }
+
+  @Test
+  @DisplayName(
+      "getTenantViolations: returns paged violations for authenticated tenant or throws TENANT_NOT_FOUND")
+  void getTenantViolations_returnsPagedOrThrowsTenantNotFound() {
+    UUID userId = UUID.randomUUID();
+    Violation violation = sampleViolation();
+    PageRequest pageable = PageRequest.of(0, 10);
+
+    when(tenantRepository.findByUserId(userId)).thenReturn(Optional.of(tenant));
+    when(violationRepository.findByTenantIdOrderByOccurredOnDescCreatedAtDesc(tenantId, pageable))
+        .thenReturn(new PageImpl<>(List.of(violation), pageable, 1));
+
+    var page = service.getTenantViolations(userId, pageable);
+    assertThat(page.getTotalElements()).isEqualTo(1);
+    assertThat(page.getContent().get(0).getId()).isEqualTo(violationId);
+    assertThat(page.getContent().get(0).getNote()).isEqualTo(violation.getNote());
+
+    UUID unknownUserId = UUID.randomUUID();
+    when(tenantRepository.findByUserId(unknownUserId)).thenReturn(Optional.empty());
+    assertThatThrownBy(() -> service.getTenantViolations(unknownUserId, pageable))
+        .isInstanceOf(BaseAppException.class)
+        .extracting("errorCode")
+        .isEqualTo(ViolationErrorCode.TENANT_NOT_FOUND);
+  }
+
+  @Test
+  @DisplayName(
+      "getTenantViolationById: returns owned violation detail or throws VIOLATION_NOT_FOUND / TENANT_NOT_FOUND")
+  void getTenantViolationById_enforcesOwnership() {
+    UUID userId = UUID.randomUUID();
+    Violation violation = sampleViolation();
+
+    when(tenantRepository.findByUserId(userId)).thenReturn(Optional.of(tenant));
+    when(violationRepository.findByIdAndTenantId(violationId, tenantId))
+        .thenReturn(Optional.of(violation));
+
+    ViolationDetailResponse response = service.getTenantViolationById(userId, violationId);
+    assertThat(response.getId()).isEqualTo(violationId);
+    assertThat(response.getNote()).isEqualTo(violation.getNote());
+
+    UUID otherViolationId = UUID.randomUUID();
+    when(violationRepository.findByIdAndTenantId(otherViolationId, tenantId))
+        .thenReturn(Optional.empty());
+    assertThatThrownBy(() -> service.getTenantViolationById(userId, otherViolationId))
+        .isInstanceOf(BaseAppException.class)
+        .extracting("errorCode")
+        .isEqualTo(ViolationErrorCode.VIOLATION_NOT_FOUND);
+
+    UUID unknownUserId = UUID.randomUUID();
+    when(tenantRepository.findByUserId(unknownUserId)).thenReturn(Optional.empty());
+    assertThatThrownBy(() -> service.getTenantViolationById(unknownUserId, violationId))
+        .isInstanceOf(BaseAppException.class)
+        .extracting("errorCode")
+        .isEqualTo(ViolationErrorCode.TENANT_NOT_FOUND);
+  }
 }
