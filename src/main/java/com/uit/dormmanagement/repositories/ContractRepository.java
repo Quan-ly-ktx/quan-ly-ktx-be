@@ -80,16 +80,23 @@ public interface ContractRepository extends JpaRepository<Contract, UUID> {
       """
       SELECT c FROM Contract c
       WHERE c.status = :status
-        AND (YEAR(c.startOn) < YEAR(:billingPeriod)
-             OR (YEAR(c.startOn) = YEAR(:billingPeriod)
-                 AND MONTH(c.startOn) <= MONTH(:billingPeriod)))
+        AND c.startOn <= :billingPeriodEnd
         AND COALESCE(
               (SELECT MAX(r.newEndOn) FROM ContractRenewal r WHERE r.contract = c),
               c.originalEndOn) >= :billingPeriod
       ORDER BY c.startOn ASC, c.id ASC
       """)
-  List<Contract> findActiveContractsCoveringBillingPeriod(
-      @Param("status") ContractStatus status, @Param("billingPeriod") LocalDate billingPeriod);
+  List<Contract> findActiveContractsCoveringBillingPeriodRange(
+      @Param("status") ContractStatus status,
+      @Param("billingPeriod") LocalDate billingPeriod,
+      @Param("billingPeriodEnd") LocalDate billingPeriodEnd);
+
+  default List<Contract> findActiveContractsCoveringBillingPeriod(
+      ContractStatus status, LocalDate billingPeriod) {
+    LocalDate billingPeriodEnd =
+        billingPeriod != null ? billingPeriod.withDayOfMonth(billingPeriod.lengthOfMonth()) : null;
+    return findActiveContractsCoveringBillingPeriodRange(status, billingPeriod, billingPeriodEnd);
+  }
 
   long countByContractCodeStartingWith(String prefix);
 
