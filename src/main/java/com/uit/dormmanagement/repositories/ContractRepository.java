@@ -80,7 +80,9 @@ public interface ContractRepository extends JpaRepository<Contract, UUID> {
       """
       SELECT c FROM Contract c
       WHERE c.status = :status
-        AND c.startOn <= :billingPeriod
+        AND (YEAR(c.startOn) < YEAR(:billingPeriod)
+             OR (YEAR(c.startOn) = YEAR(:billingPeriod)
+                 AND MONTH(c.startOn) <= MONTH(:billingPeriod)))
         AND COALESCE(
               (SELECT MAX(r.newEndOn) FROM ContractRenewal r WHERE r.contract = c),
               c.originalEndOn) >= :billingPeriod

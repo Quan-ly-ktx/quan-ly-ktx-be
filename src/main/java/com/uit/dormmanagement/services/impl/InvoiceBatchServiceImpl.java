@@ -179,7 +179,7 @@ public class InvoiceBatchServiceImpl implements InvoiceBatchService {
     if (contract == null
         || contract.getStatus() != ContractStatus.ACTIVE
         || contract.getStartOn() == null
-        || contract.getStartOn().isAfter(targetPeriod)) {
+        || contract.getStartOn().withDayOfMonth(1).isAfter(targetPeriod)) {
       return ContractBatchOutcome.notEligible();
     }
 
