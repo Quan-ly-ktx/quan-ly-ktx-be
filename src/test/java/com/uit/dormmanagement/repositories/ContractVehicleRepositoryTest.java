@@ -225,4 +225,34 @@ class ContractVehicleRepositoryTest {
     assertThat(afterRevoke.get().getStatus()).isEqualTo(VehicleStatus.REVOKED);
     assertThat(afterRevoke.get().getRevokedAt()).isNotNull();
   }
+
+  @Test
+  @DisplayName(
+      "findActiveContractsCoveringBillingPeriod matches mid-month startOn using typed date bounds")
+  void findActiveContractsCoveringBillingPeriod_shouldMatchMidMonthStartOn() {
+    testContract.setStartOn(LocalDate.of(2026, 9, 15));
+    contractRepository.saveAndFlush(testContract);
+
+    assertThat(
+            contractRepository.findActiveContractsCoveringBillingPeriod(
+                ContractStatus.ACTIVE, LocalDate.of(2026, 8, 1)))
+        .isEmpty();
+
+    assertThat(
+            contractRepository.findActiveContractsCoveringBillingPeriod(
+                ContractStatus.ACTIVE, LocalDate.of(2026, 9, 1)))
+        .extracting(Contract::getId)
+        .containsExactly(testContract.getId());
+
+    assertThat(
+            contractRepository.findActiveContractsCoveringBillingPeriod(
+                ContractStatus.ACTIVE, LocalDate.of(2027, 8, 1)))
+        .extracting(Contract::getId)
+        .containsExactly(testContract.getId());
+
+    assertThat(
+            contractRepository.findActiveContractsCoveringBillingPeriod(
+                ContractStatus.ACTIVE, LocalDate.of(2027, 9, 1)))
+        .isEmpty();
+  }
 }

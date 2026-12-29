@@ -1,6 +1,5 @@
 package com.uit.dormmanagement.services.impl;
 
-import com.uit.dormmanagement.configs.TimeConfig;
 import com.uit.dormmanagement.dtos.request.onboarding.OnboardingRequest;
 import com.uit.dormmanagement.dtos.response.contract.ContractDetailResponse;
 import com.uit.dormmanagement.dtos.response.onboarding.GeneratedAccountInfo;
@@ -131,9 +130,10 @@ public class OnboardingServiceImpl implements OnboardingService {
 
     roomCodeRegistryRepository.markRoomCodesUsedInBusiness(room.getId());
 
+    LocalDate firstBillingPeriod = contract.getStartOn().withDayOfMonth(1);
     Invoice firstInvoice =
         invoiceIssuanceService.issueMonthlyInvoiceIfAbsent(
-            contract, contract.getStartOn(), contract.getOriginalMonthlyRent());
+            contract, firstBillingPeriod, contract.getOriginalMonthlyRent());
 
     if (resolved.emailChanged()) {
       passwordRecoveryService.invalidateRecoveryCredentials(user.getId());
@@ -169,21 +169,16 @@ public class OnboardingServiceImpl implements OnboardingService {
   }
 
   private BigDecimal validateDatesAndDeposit(OnboardingRequest request) {
-    LocalDate today = LocalDate.now(clock.withZone(TimeConfig.DORM_ZONE));
-    if (today.getDayOfMonth() != 1) {
-      throw new BaseAppException(ContractErrorCode.ONBOARDING_ONLY_ON_DAY_ONE);
-    }
-    if (request.startDate() == null || !request.startDate().equals(today)) {
+    if (request.startDate() == null) {
       throw new BaseAppException(
-          ContractErrorCode.INVALID_CONTRACT_DATES,
-          "Ngày bắt đầu hợp đồng phải trùng với ngày 01 hiện tại theo múi giờ cơ sở");
+          ContractErrorCode.INVALID_CONTRACT_DATES, "Ngày bắt đầu hợp đồng không được để trống");
     }
     if (request.endDate() == null
-        || !request.endDate().isAfter(request.startDate())
+        || request.endDate().isBefore(request.startDate())
         || !isLastDayOfMonth(request.endDate())) {
       throw new BaseAppException(
           ContractErrorCode.INVALID_CONTRACT_DATES,
-          "Ngày kết thúc hợp đồng phải sau ngày bắt đầu và là ngày cuối tháng");
+          "Ngày kết thúc hợp đồng phải từ ngày bắt đầu trở đi và là ngày cuối tháng");
     }
     return validateAndNormalizeDeposit(request.depositAmount());
   }

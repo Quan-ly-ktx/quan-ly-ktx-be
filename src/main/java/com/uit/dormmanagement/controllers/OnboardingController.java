@@ -29,7 +29,7 @@ public class OnboardingController extends AbstractBaseController {
   @Operation(
       summary = "Direct onboarding",
       description =
-          "Day-01 direct onboarding atomic transaction: create/reuse tenant and user, create"
+          "Direct onboarding atomic transaction: create/reuse tenant and user, create"
               + " contract, assign bed, protect room code, and issue first-month invoice"
               + " (FR-09, FR-15)")
   @PreAuthorize("hasRole('MANAGER')")
