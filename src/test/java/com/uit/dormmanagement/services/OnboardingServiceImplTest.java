@@ -45,7 +45,6 @@ import java.sql.SQLException;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDate;
-import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -346,66 +345,18 @@ class OnboardingServiceImplTest {
 
   @Test
   @DisplayName(
-      "onboardTenant rejects execution on day 02..31 in Asia/Ho_Chi_Minh even when startDate is day 01")
-  void onboardTenant_whenNotDayOneInDormZone_shouldRejectWithDayOneOnly() {
-    OnboardingServiceImpl dayTwoService =
+      "onboardTenant allows execution on non-day-01 and mid-month startDate, issuing first invoice for startDate month")
+  void onboardTenant_whenNotDayOneOrMidMonthStartDate_shouldSucceedAndIssueFirstMonthInvoice() {
+    OnboardingServiceImpl dec29Service =
         createServiceWithClock(
-            Clock.fixed(Instant.parse("2026-09-02T02:00:00Z"), TimeConfig.DORM_ZONE));
-
-    assertThatThrownBy(() -> dayTwoService.onboardTenant(validRequest))
-        .isInstanceOf(BaseAppException.class)
-        .hasFieldOrPropertyWithValue("errorCode", ContractErrorCode.ONBOARDING_ONLY_ON_DAY_ONE);
-
-    // 2026-08-31T16:59:59Z == 2026-08-31T23:59:59+07:00 (still Aug 31 in Asia/Ho_Chi_Minh)
-    OnboardingServiceImpl aug31LateService =
-        createServiceWithClock(Clock.fixed(Instant.parse("2026-08-31T16:59:59Z"), ZoneOffset.UTC));
-    OnboardingRequest augRequest =
-        OnboardingRequest.builder()
-            .fullName(validRequest.fullName())
-            .gender(validRequest.gender())
-            .idCardNumber(validRequest.idCardNumber())
-            .phone(validRequest.phone())
-            .email(validRequest.email())
-            .permanentAddress(validRequest.permanentAddress())
-            .bedId(bedId)
-            .startDate(LocalDate.of(2026, 8, 1))
-            .endDate(LocalDate.of(2026, 8, 31))
-            .depositAmount(validRequest.depositAmount())
-            .build();
-
-    assertThatThrownBy(() -> aug31LateService.onboardTenant(augRequest))
-        .isInstanceOf(BaseAppException.class)
-        .hasFieldOrPropertyWithValue("errorCode", ContractErrorCode.ONBOARDING_ONLY_ON_DAY_ONE);
-
-    verify(bedRepository, never()).findById(any());
-  }
-
-  @Test
-  @DisplayName(
-      "onboardTenant accepts UTC 2026-08-31T17:30:00Z (2026-09-01 00:30 +07:00) and rejects 2026-09-01T17:00:00Z (2026-09-02 00:00 +07:00)")
-  void onboardTenant_utcToHoChiMinhBoundary_shouldFollowDormZoneDay01() {
-    OnboardingServiceImpl midnightPlusService =
-        createServiceWithClock(Clock.fixed(Instant.parse("2026-08-31T17:30:00Z"), ZoneOffset.UTC));
+            Clock.fixed(Instant.parse("2026-12-29T10:00:00Z"), TimeConfig.DORM_ZONE));
 
     stubLocksForBed(availableMaleBed, maleRoom);
     when(contractRepository.existsByBedIdAndStatus(bedId, ContractStatus.ACTIVE)).thenReturn(false);
     stubNewTenantPersistence("Pass@123456A", "encoded");
+    when(contractRepository.findNextContractCodeSequence(2027)).thenReturn(1L);
 
-    OnboardingResponse response = midnightPlusService.onboardTenant(validRequest);
-    assertThat(response.contract().startDate()).isEqualTo(LocalDate.of(2026, 9, 1));
-
-    OnboardingServiceImpl nextDayService =
-        createServiceWithClock(Clock.fixed(Instant.parse("2026-09-01T17:00:00Z"), ZoneOffset.UTC));
-    assertThatThrownBy(() -> nextDayService.onboardTenant(validRequest))
-        .isInstanceOf(BaseAppException.class)
-        .hasFieldOrPropertyWithValue("errorCode", ContractErrorCode.ONBOARDING_ONLY_ON_DAY_ONE);
-  }
-
-  @Test
-  @DisplayName(
-      "onboardTenant rejects startDate != today on day 01 and rejects non-month-end endDate")
-  void onboardTenant_whenStartDateMismatchOrNonMonthEndEndDate_shouldThrowInvalidDates() {
-    OnboardingRequest pastStart =
+    OnboardingRequest futureMonthReq =
         OnboardingRequest.builder()
             .fullName(validRequest.fullName())
             .gender(validRequest.gender())
@@ -414,16 +365,17 @@ class OnboardingServiceImplTest {
             .email(validRequest.email())
             .permanentAddress(validRequest.permanentAddress())
             .bedId(bedId)
-            .startDate(LocalDate.of(2026, 8, 1))
-            .endDate(LocalDate.of(2026, 9, 30))
+            .startDate(LocalDate.of(2027, 1, 1))
+            .endDate(LocalDate.of(2027, 1, 31))
             .depositAmount(validRequest.depositAmount())
             .build();
 
-    assertThatThrownBy(() -> onboardingService.onboardTenant(pastStart))
-        .isInstanceOf(BaseAppException.class)
-        .hasFieldOrPropertyWithValue("errorCode", ContractErrorCode.INVALID_CONTRACT_DATES);
+    OnboardingResponse futureRes = dec29Service.onboardTenant(futureMonthReq);
+    assertThat(futureRes.contract().startDate()).isEqualTo(LocalDate.of(2027, 1, 1));
+    assertThat(futureRes.firstInvoice().billingPeriod()).isEqualTo(LocalDate.of(2027, 1, 1));
 
-    OnboardingRequest futureStart =
+    availableMaleBed.setStatus(BedStatus.AVAILABLE);
+    OnboardingRequest midMonthReq =
         OnboardingRequest.builder()
             .fullName(validRequest.fullName())
             .gender(validRequest.gender())
@@ -432,12 +384,36 @@ class OnboardingServiceImplTest {
             .email(validRequest.email())
             .permanentAddress(validRequest.permanentAddress())
             .bedId(bedId)
-            .startDate(LocalDate.of(2026, 10, 1))
+            .startDate(LocalDate.of(2026, 9, 15))
             .endDate(LocalDate.of(2027, 2, 28))
             .depositAmount(validRequest.depositAmount())
             .build();
 
-    assertThatThrownBy(() -> onboardingService.onboardTenant(futureStart))
+    OnboardingResponse midMonthRes = dec29Service.onboardTenant(midMonthReq);
+    assertThat(midMonthRes.contract().startDate()).isEqualTo(LocalDate.of(2026, 9, 15));
+    assertThat(midMonthRes.firstInvoice().billingPeriod()).isEqualTo(LocalDate.of(2026, 9, 1));
+    assertThat(midMonthRes.firstInvoice().dueOn()).isEqualTo(LocalDate.of(2026, 9, 5));
+  }
+
+  @Test
+  @DisplayName(
+      "onboardTenant rejects null startDate, endDate before startDate, and non-month-end endDate")
+  void onboardTenant_whenStartDateNullOrNonMonthEndEndDate_shouldThrowInvalidDates() {
+    OnboardingRequest nullStart =
+        OnboardingRequest.builder()
+            .fullName(validRequest.fullName())
+            .gender(validRequest.gender())
+            .idCardNumber(validRequest.idCardNumber())
+            .phone(validRequest.phone())
+            .email(validRequest.email())
+            .permanentAddress(validRequest.permanentAddress())
+            .bedId(bedId)
+            .startDate(null)
+            .endDate(LocalDate.of(2026, 9, 30))
+            .depositAmount(validRequest.depositAmount())
+            .build();
+
+    assertThatThrownBy(() -> onboardingService.onboardTenant(nullStart))
         .isInstanceOf(BaseAppException.class)
         .hasFieldOrPropertyWithValue("errorCode", ContractErrorCode.INVALID_CONTRACT_DATES);
 

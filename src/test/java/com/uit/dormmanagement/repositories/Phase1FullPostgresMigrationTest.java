@@ -164,14 +164,23 @@ class Phase1FullPostgresMigrationTest {
                     bedId2))
         .isInstanceOf(DataIntegrityViolationException.class);
 
-    // Start_on must be 1st day of month
+    // Mid-month start_on is allowed after V3 migration
+    jdbcTemplate.update(
+        "INSERT INTO contracts(contract_code, tenant_id, bed_id, room_code_snapshot, bed_code_snapshot, "
+            + "start_on, original_end_on, original_monthly_rent, deposit_amount, status, checked_out_at) "
+            + "VALUES (?, ?, ?, 'P.801', 'G02', '2026-09-15', '2027-02-28', 1500000, 1500000, 'LIQUIDATED', now())",
+        "HD-MID-START",
+        tenantId2,
+        bedId2);
+
+    // original_end_on before start_on is rejected
     assertThatThrownBy(
             () ->
                 jdbcTemplate.update(
                     "INSERT INTO contracts(contract_code, tenant_id, bed_id, room_code_snapshot, bed_code_snapshot, "
                         + "start_on, original_end_on, original_monthly_rent, deposit_amount, status) "
-                        + "VALUES (?, ?, ?, 'P.801', 'G02', '2026-09-02', '2027-02-28', 1500000, 1500000, 'ACTIVE')",
-                    "HD-BAD-START",
+                        + "VALUES (?, ?, ?, 'P.801', 'G02', '2026-09-15', '2026-09-01', 1500000, 1500000, 'ACTIVE')",
+                    "HD-BAD-DATES",
                     tenantId2,
                     bedId2))
         .isInstanceOf(DataIntegrityViolationException.class);

@@ -201,15 +201,8 @@ class ResidentLifecycleE2ETest {
             .build();
 
     testClock.setClock(Clock.fixed(Instant.parse("2026-08-31T10:00:00Z"), TimeConfig.DORM_ZONE));
-    assertThatThrownBy(() -> onboardingService.onboardTenant(onboardReq))
-        .isInstanceOf(BaseAppException.class)
-        .matches(
-            ex ->
-                ((BaseAppException) ex).getErrorCode()
-                    == ContractErrorCode.ONBOARDING_ONLY_ON_DAY_ONE);
-
-    testClock.setClock(Clock.fixed(Instant.parse("2026-09-01T02:00:00Z"), TimeConfig.DORM_ZONE));
     OnboardingResponse onboardRes = onboardingService.onboardTenant(onboardReq);
+    testClock.setClock(Clock.fixed(Instant.parse("2026-09-01T02:00:00Z"), TimeConfig.DORM_ZONE));
 
     assertThat(onboardRes).isNotNull();
     assertThat(onboardRes.account().username()).isEqualTo("079203999991");
